@@ -21,7 +21,7 @@ class ShoppingListPolicy
      */
     public function view(User $user, ShoppingList $shoppingList): bool
     {
-        return $user->id === $shoppingList->user_id;
+        return $shoppingList->isVisibleTo($user);
     }
 
     /**
@@ -33,15 +33,15 @@ class ShoppingListPolicy
     }
 
     /**
-     * Determine whether the user can update the model.
+     * The family fills and ticks a shared list together.
      */
     public function update(User $user, ShoppingList $shoppingList): bool
     {
-        return $user->id === $shoppingList->user_id;
+        return $shoppingList->isVisibleTo($user);
     }
 
     /**
-     * Determine whether the user can delete the model.
+     * Only its owner can do away with a list.
      */
     public function delete(User $user, ShoppingList $shoppingList): bool
     {

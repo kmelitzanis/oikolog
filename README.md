@@ -53,7 +53,9 @@ family. Around that sits the day-to-day: shopping lists, and recipes whose ingre
 
 - Family groups with an invite code, owner/member roles and ownership transfer
 - Shared bills visible to every member, with a recent-activity feed
-- Shopping lists with quantities and a shared product catalogue
+- Shopping lists you fill by typing (`2 milk, 1.5 kg potatoes`) or tapping what you usually buy, grouped by aisle,
+  with prices and an estimated total. Shared with the family by default, and kept in step while several people shop
+- Scan a barcode onto an item whenever it suits: writing the same word later brings back that exact product
 - **Barcode scanning with the phone camera**, plus lookup against Open Food Facts for names and nutrition
 - Recipes with ingredients, steps, timings and nutrition per serving, importable from a URL
 - Recipe nutrition worked out from the ingredients that match a catalogue product by weight

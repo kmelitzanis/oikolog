@@ -59,7 +59,7 @@ class RecipeController extends Controller
         $this->authorizeOwner($recipe);
         $recipe->load(['ingredients.product', 'steps']);
 
-        $shoppingLists = ShoppingList::where('user_id', auth()->id())
+        $shoppingLists = ShoppingList::visibleTo(auth()->user())
             ->where('is_completed', false)
             ->orderByDesc('created_at')
             ->get(['id', 'name']);
@@ -139,7 +139,7 @@ class RecipeController extends Controller
         $list = DB::transaction(function () use ($data, $recipe, $ratio) {
             if (!empty($data['shopping_list_id'])) {
                 $list = ShoppingList::findOrFail($data['shopping_list_id']);
-                abort_unless($list->user_id === auth()->id(), 403);
+                abort_unless($list->isVisibleTo(auth()->user()), 403);
             } else {
                 $list = ShoppingList::create([
                     'user_id' => auth()->id(),
@@ -153,6 +153,7 @@ class RecipeController extends Controller
                     'name'     => $ing->name,
                     'quantity' => round((float) $ing->quantity * $ratio, 2),
                     'unit'     => Units::canonicalOrDefault($ing->unit),
+                    'added_by' => auth()->id(),
                 ]);
             }
 

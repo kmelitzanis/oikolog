@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\ShoppingList;
+use App\Models\User;
+use App\Services\ShoppingMemory;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 
@@ -16,7 +18,7 @@ class ShoppingListController extends Controller
         return view('shopping-list.index');
     }
 
-    public function show(Request $request, ShoppingList $list)
+    public function show(Request $request, ShoppingList $list, ShoppingMemory $memory)
     {
         $this->authorize('view', $list);
 
@@ -27,7 +29,14 @@ class ShoppingListController extends Controller
         // "n of m" summary.
         $lists = $this->visibleListsFor($request->user());
 
-        return view('shopping-list.show', compact('list', 'lists'));
+        $items = $list->items->map->present()->values();
+        $memory = $memory->for($request->user());
+
+        $me = $request->user();
+        // Everyone whose name may appear on a line.
+        $people = User::whereIn('id', [...$me->householdIds(), $list->user_id])->pluck('name', 'id');
+
+        return view('shopping-list.show', compact('me', 'people', 'list', 'lists', 'items', 'memory'));
     }
 
     /**
@@ -35,11 +44,7 @@ class ShoppingListController extends Controller
      */
     private function visibleListsFor($user)
     {
-        // Shopping lists are strictly per-user — ShoppingListPolicy::view()
-        // only allows the owner, so this deliberately does not follow the
-        // family sharing that bills and incomes use.
-        return ShoppingList::query()
-            ->where('user_id', $user->id)
+        return ShoppingList::visibleTo($user)
             ->withCount([
                 'items',
                 'items as checked_items_count' => fn($q) => $q->where('checked', true),

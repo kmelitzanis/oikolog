@@ -8,7 +8,11 @@
 
         <x-barcode-scanner />
         window.addEventListener('barcode-detected', e => e.detail.code)
+
+    With `:button="false"` it draws no button of its own and is opened by an
+    `open-barcode-scanner` window event instead.
 --}}
+@props(['button' => true])
 
 {{-- The two failure messages live in JS, so hand them over once per page
      however many scanners the page renders. --}}
@@ -21,8 +25,10 @@
     </script>
 @endonce
 
-<div x-data="barcodeScanner()" x-cloak @keydown.escape.window="open && stop()">
+<div x-data="barcodeScanner()" x-cloak @keydown.escape.window="open && stop()"
+     @unless($button) @open-barcode-scanner.window="start()" @endunless>
 
+    @if($button)
     {{-- Trigger. `x-show` on `supported` rather than a server-side check: only
          the browser knows whether it has a camera. --}}
     <button type="button" x-show="supported" @click="start()"
@@ -32,6 +38,7 @@
                    hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
         <span class="material-icons-round">photo_camera</span>
     </button>
+    @endif
 
     {{-- Viewfinder. Full-screen because framing a barcode one-handed in a shop
          needs the whole display, not a dialog in the middle of it. --}}

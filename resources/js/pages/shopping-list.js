@@ -1,310 +1,456 @@
-// Shopping list (single) Alpine component
-window.shoppingListApp = function () {
-    return {
-        list: {},
-        items: [],
-        loading: false,
-        saving: false,
-        search: '',
-        addItemModalOpen: false,
-        editingItem: null,
-        itemForm: { name: '', quantity: 1, unit: 'piece' },
+// One shopping list.
+//
+// Writing something down takes a word or a tap. The barcode, price, aisle and
+// the rest are filled in later, from the item's drawer, and remembered by the
+// server so the same word brings them back next time.
+//
+// All copy comes from the Blade side in `config.text`.
+window.shoppingListApp = function (config) {
+    const bigSteps = { g: 50, ml: 50, kg: 0.5, l: 0.5 };
+    const digits = /^\d{8,14}$/;
 
-        /**
-         * Localised label for a canonical unit key.
-         *
-         * Labels come from the server (window.__unitLabels) so this file holds no
-         * user-facing text; an unknown key is shown as-is rather than swallowed,
-         * which surfaces anything that escaped canonicalisation.
-         */
-        unitLabel(unit) {
-            if (!unit) return '';
-            return (window.__unitLabels || {})[unit] || unit;
-        },
-        products: [],
+    return {
+        list: config.list,
+        items: config.items,
+        memory: config.memory,
+        aisles: config.aisles,
+        units: config.units,
+        text: config.text,
+
+        entry: '',
+        pendingBarcode: null, // scanned, unknown, waiting for a name
+        busy: 0,
         suggestions: [],
         suggestionIndex: -1,
         suggestTimer: null,
-        selectedProductId: null,
-        barcodeInput: '',
-        barcodeResult: null,
-        barcodeLoading: false,
-        quickName: '',
+
+        tab: 'popular',
+        panelOpen: false,
+        searchOpen: false,
+        search: '',
+        showOlder: false,
+
+        editing: null,
+        form: {},
+        saving: false,
+        manualBarcode: '',
+        missingOpen: false,
+        scanTarget: null, // the item a scan belongs to; null adds to the list
+        linking: false,
+
         toast: null,
+        toastTimer: null,
+        quantityTimers: {},
+        changes: 0, // how many edits were made here, to spot a stale refresh
+        inFlight: 0,
+        refreshing: false,
 
-        init(listData) {
-            this.list = listData;
-            this.loadItems();
-            this.loadProducts();
+        init() {
+            this.onBarcode = (e) => this.handleBarcode(e.detail.code);
+            window.addEventListener('barcode-detected', this.onBarcode);
 
-            // A camera scan is the same event as typing the digits: it fills the
-            // field and runs the same lookup, so there is one code path for both
-            // and the number stays visible for correcting a bad read.
-            window.addEventListener('barcode-detected', (e) => {
-                this.barcodeInput = e.detail.code;
-                this.scanBarcode();
+            // Someone else may be filling or ticking the same list.
+            this.onReturn = () => { if (!document.hidden) this.refresh(); };
+            document.addEventListener('visibilitychange', this.onReturn);
+            if (config.together) this.refreshTimer = setInterval(this.onReturn, 8000);
+        },
+        destroy() {
+            document.removeEventListener('visibilitychange', this.onReturn);
+            clearInterval(this.refreshTimer);
+            window.removeEventListener('barcode-detected', this.onBarcode);
+        },
+
+        // ── Server ─────────────────────────────────────────────────────────
+        async request(method, path = '', body = undefined) {
+            if (method === 'GET') return this.send(method, path);
+            this.changes++;
+            this.inFlight++;
+            try {
+                return await this.send(method, path, body);
+            } finally {
+                this.changes++;
+                this.inFlight--;
+            }
+        },
+        async send(method, path, body = undefined) {
+            const res = await fetch(`/api/shopping-lists/${this.list.id}${path}`, {
+                method,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
             });
+            const data = res.status === 204 ? null : await res.json().catch(() => null);
+            if (!res.ok) throw Object.assign(new Error(data?.message || ''), { status: res.status });
+            return data;
         },
 
-        async loadItems() {
-            this.loading = true;
-            const res = await fetch(`/api/shopping-lists/${this.list.id}`, {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            });
-            const data = await res.json();
-            this.items = data.items ?? [];
-            this.loading = false;
+        /** Pick up what others did, unless something here is still on its way. */
+        async refresh() {
+            if (this.refreshing || this.inFlight || Object.keys(this.quantityTimers).length) return;
+            this.refreshing = true;
+            const before = this.changes;
+            try {
+                const { items, is_shared } = await this.request('GET');
+                if (before !== this.changes) return;
+
+                const had = new Map(this.items.map((i) => [i.id, i]));
+                items.forEach((i) => {
+                    const old = had.get(i.id);
+                    i.fresh = !i.checked && (!old || old.checked);
+                });
+                this.items = items;
+                this.list.is_shared = is_shared;
+                setTimeout(() => this.items.forEach((i) => { i.fresh = false; }), 2500);
+            } catch (e) {
+                // Deleted, or no longer shared with us.
+                if ([403, 404].includes(e.status)) {
+                    this.destroy();
+                    this.flash(this.text.gone, true);
+                    setTimeout(() => { window.location = config.home; }, 1800);
+                }
+            } finally {
+                this.refreshing = false;
+            }
         },
 
-        // ── Derived ────────────────────────────────────────────────────────
-        get filtered() {
-            const q = this.search.trim().toLowerCase();
-            if (!q) return this.items;
-            return this.items.filter(i => i.name.toLowerCase().includes(q));
+        /** Put the server's version of an item in place of ours. */
+        store(item) {
+            const i = this.items.findIndex((x) => x.id === item.id);
+            if (i === -1) this.items.push(item);
+            else this.items[i] = item;
+            return this.items[i === -1 ? this.items.length - 1 : i];
         },
-        get toBuy() { return this.filtered.filter(i => !i.checked); },
-        get inCart() { return this.filtered.filter(i => i.checked); },
-        get total() { return this.items.length; },
 
-        /**
-         * How many lines are still to buy. A list is kept permanently stocked —
-         * most lines stay ticked and only what is needed gets un-ticked — so
-         * there is no meaningful "percent complete" to report, and the header
-         * states the outstanding count instead.
-         */
-        get roundPending() { return this.items.filter(i => !i.checked).length; },
+        flash(msg, isError = false) {
+            clearTimeout(this.toastTimer);
+            this.toast = { msg, isError };
+            this.toastTimer = setTimeout(() => { this.toast = null; }, 2800);
+        },
 
-        // ── Products ───────────────────────────────────────────────────────
+        // ── What is on the list ────────────────────────────────────────────
+        plain(value) {
+            return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+        },
+        get visible() {
+            const q = this.plain(this.search.trim());
+            return q ? this.items.filter((i) => this.plain(i.name).includes(q)) : this.items;
+        },
+        /** Still to buy, by aisle, in the order the shop is walked. */
+        get groups() {
+            const pending = this.visible.filter((i) => !i.checked);
+            return this.aisles
+                .map((aisle) => ({ ...aisle, items: pending.filter((i) => i.aisle === aisle.key) }))
+                .filter((group) => group.items.length);
+        },
+        get inCart() { return this.visible.filter((i) => i.checked && i.in_round); },
+        get older() { return this.visible.filter((i) => i.checked && !i.in_round); },
+        get pendingCount() { return this.items.filter((i) => !i.checked).length; },
+        get cartCount() { return this.items.filter((i) => i.checked && i.in_round).length; },
+        /** How far along this trip is; ticks from earlier trips don't count. */
+        get progress() {
+            const all = this.pendingCount + this.cartCount;
+            return all ? this.cartCount / all : 0;
+        },
+        get estimate() {
+            return this.items
+                .filter((i) => (!i.checked || i.in_round) && i.price !== null)
+                .reduce((sum, i) => sum + i.price * i.quantity, 0);
+        },
+        /** Loose fruit and vegetables have no barcode worth asking for. */
+        lacksBarcode(item) { return !item.has_barcode && item.aisle !== 'produce'; },
+        get missing() {
+            return this.items.filter((i) => this.lacksBarcode(i) && (!i.checked || i.in_round));
+        },
 
-        /**
-         * The Nutri-Score grade behind a line, or null. Items typed by hand have
-         * no product and therefore no grade — the badge still renders, muted, so
-         * rows keep the same shape.
-         */
+        money(value) {
+            return new Intl.NumberFormat(document.documentElement.lang || 'el', {
+                style: 'currency', currency: config.currency,
+            }).format(value || 0);
+        },
+        amount(item) { return `${+item.quantity} ${this.units[item.unit] || item.unit}`; },
+        /** Whose doing a line is, when it was someone else's. */
+        who(item) {
+            const id = item.checked ? item.checked_by : item.added_by;
+            return id && id !== config.me ? config.people[id] || '' : '';
+        },
+        subline(item) {
+            return [
+                this.who(item),
+                item.price !== null ? this.money(item.price * item.quantity) : null,
+                item.note,
+                item.product?.brand,
+            ].filter(Boolean).join(' · ');
+        },
         grade(item) {
-            const g = (item.product && item.product.nutri_score || '').toLowerCase();
+            const g = (item?.product?.nutri_score || '').toLowerCase();
             return ['a', 'b', 'c', 'd', 'e'].includes(g) ? g : null;
         },
         gradeClass(item) {
             return {
                 a: 'bg-[#038141] text-white',
-                b: 'bg-[#85bb2f] text-white',
+                b: 'bg-[#85bb2f] text-slate-900',
                 c: 'bg-[#fecb02] text-slate-900',
-                d: 'bg-[#ee8100] text-white',
+                d: 'bg-[#ee8100] text-slate-900',
                 e: 'bg-[#e63e11] text-white',
-            }[this.grade(item)] || 'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-slate-500';
-        },
-        gradeLabel(item) {
-            const g = this.grade(item);
-            return g ? g.toUpperCase() : '—';
+            }[this.grade(item)] || '';
         },
 
-        /** Open the product's page, creating one first for a hand-typed line. */
-        async openProduct(item) {
-            if (item.product_id) {
-                window.location = `/products/${item.product_id}`;
-                return;
+        // ── Adding ─────────────────────────────────────────────────────────
+        async add() {
+            const picked = this.suggestions[this.suggestionIndex];
+            if (picked) return this.addSuggestion(picked);
+
+            const text = this.entry.trim();
+            if (!text) return;
+
+            // A USB scanner, or someone reading the digits off the box.
+            if (digits.test(text) && !this.pendingBarcode) {
+                this.clearEntry();
+                return this.addBarcode(text);
             }
-            const res = await fetch(`/shopping-list/items/${item.id}/promote`, {
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+
+            const barcode = this.pendingBarcode;
+            this.clearEntry();
+            if (!await this.quick({ text, ...(barcode ? { barcode } : {}) })) {
+                // Give the words back rather than lose them.
+                this.entry = this.entry || text;
+                this.pendingBarcode = barcode;
+            }
+        },
+        addSuggestion(p) {
+            const quantity = parseFloat((this.entry.match(/^\s*(\d+(?:[.,]\d+)?)/)?.[1] || '').replace(',', '.'));
+            this.clearEntry();
+            return this.quick({
+                product_id: p.id, text: p.name,
+                ...(quantity >= 0.1 ? { quantity } : {}),
             });
-            if (res.ok) window.location = res.url;
-            else this.flash('Could not open the product', true);
+        },
+        clearEntry() {
+            this.entry = '';
+            this.pendingBarcode = null;
+            this.dismissSuggestions();
+            this.$refs.entry?.focus();
         },
 
-        // ── Item mutations (optimistic) ────────────────────────────────────
-        async toggleItem(item) {
-            item.checked = !item.checked; // optimistic
-            await fetch(`/api/shopping-lists/${this.list.id}/items/${item.id}/toggle`, {
-                method: 'PATCH',
-                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
-            });
-        },
+        async quick(payload) {
+            this.busy++;
+            try {
+                const { items } = await this.request('POST', '/quick', payload);
+                items.forEach(({ item }) => { this.store(item).fresh = true; });
+                setTimeout(() => items.forEach(({ item }) => {
+                    const mine = this.items.find((i) => i.id === item.id);
+                    if (mine) mine.fresh = false;
+                }), 1600);
 
-        openAdd() {
-            this.editingItem = null;
-            this.selectedProductId = null;
-            this.itemForm = { name: '', quantity: 1, unit: 'piece' };
-            this.addItemModalOpen = true;
+                const added = items.filter((r) => r.status !== 'there').length;
+                if (!added) this.flash(this.text.alreadyThere);
+                else if (added > 1) this.flash(this.text.addedMany.replace(':count', added));
+                return true;
+            } catch (e) {
+                if (e.status === 404 && payload.barcode) {
+                    this.pendingBarcode = payload.barcode;
+                    this.$nextTick(() => this.$refs.entry?.focus());
+                    this.flash(e.message);
+                } else {
+                    this.flash(this.text.failed, true);
+                }
+                return false;
+            } finally {
+                this.busy--;
+            }
         },
-        editItem(item) {
-            this.editingItem = item;
-            this.itemForm = { name: item.name, quantity: parseFloat(item.quantity), unit: item.unit };
-            this.addItemModalOpen = true;
-        },
+        addBarcode(barcode) { return this.quick({ barcode }); },
 
-        // ── Type-ahead on the quick-add input ──────────────────────────────
-
-        /**
-         * Ask for suggestions after a short pause, so a fast typist makes one
-         * request instead of one per keystroke.
-         */
         suggest() {
             clearTimeout(this.suggestTimer);
             this.suggestionIndex = -1;
-
-            const term = this.quickName.trim();
-            if (term.length < 2) { this.suggestions = []; return; }
-
+            const term = this.entry.trim().replace(/^\d+([.,]\d+)?\s*[x×]?\s+/i, '');
+            // Several things at once are being typed; there is no one match.
+            if (term.length < 2 || /[,;]/.test(term) || digits.test(term) || this.pendingBarcode) {
+                this.suggestions = [];
+                return;
+            }
+            const asked = this.entry;
             this.suggestTimer = setTimeout(async () => {
                 try {
                     const res = await fetch(`/api/products/suggest?q=${encodeURIComponent(term)}`, {
                         headers: { 'Accept': 'application/json' },
                     });
-                    this.suggestions = res.ok ? await res.json() : [];
-                } catch (e) { this.suggestions = []; }
-            }, 180);
+                    const found = res.ok ? await res.json() : [];
+                    // Typed on, or already added, while this was on its way.
+                    if (asked === this.entry) this.suggestions = found;
+                } catch { this.suggestions = []; }
+            }, 150);
         },
-
         moveSuggestion(step) {
-            if (!this.suggestions.length) return;
-            const next = this.suggestionIndex + step;
-            this.suggestionIndex = next < -1 ? this.suggestions.length - 1
-                : next >= this.suggestions.length ? -1 : next;
+            const n = this.suggestions.length;
+            if (n) this.suggestionIndex = ((this.suggestionIndex + 1 + step + n + 1) % (n + 1)) - 1;
         },
-
         dismissSuggestions() {
+            clearTimeout(this.suggestTimer);
             this.suggestions = [];
             this.suggestionIndex = -1;
         },
 
-        /** Add a suggested product, keeping the link to the catalogue entry. */
-        async addSuggestion(p) {
-            this.quickName = '';
-            this.dismissSuggestions();
-            await this.postItem({
-                name: p.name,
-                quantity: p.default_quantity || 1,
-                unit: p.unit || 'piece',
-                product_id: p.id,
+        // ── Picking from memory ────────────────────────────────────────────
+        /** What is running out leads; it is not repeated underneath. */
+        get choices() {
+            const due = this.tab === 'popular' ? this.memory.due : [];
+            const seen = new Set(due.map((c) => c.key));
+            return [
+                { key: 'due', title: this.text.due, items: due },
+                { key: this.tab, title: '', items: this.memory[this.tab].filter((c) => !seen.has(c.key)) },
+            ].filter((section) => section.items.length);
+        },
+        /** For phones: what is running out, then what is bought most. */
+        get chips() {
+            const seen = new Set();
+            return [...this.memory.due, ...this.memory.popular]
+                .filter((c) => !seen.has(c.key) && seen.add(c.key))
+                .filter((c) => !this.pendingFor(c))
+                .slice(0, 14);
+        },
+        pendingFor(choice) {
+            return this.items.find((i) => !i.checked
+                && ((choice.product_id && i.product_id === choice.product_id) || i.key === choice.key));
+        },
+        choose(choice) {
+            if (this.pendingFor(choice)) return;
+            return this.quick({
+                text: choice.name, ...(choice.product_id ? { product_id: choice.product_id } : {}),
             });
-            await this.loadItems();
         },
 
-        // Quick add straight from the header input
-        async quickAdd() {
-            // Enter with a highlighted suggestion takes it rather than the
-            // half-typed text.
-            if (this.suggestionIndex >= 0 && this.suggestions[this.suggestionIndex]) {
-                return this.addSuggestion(this.suggestions[this.suggestionIndex]);
+        // ── Changing ───────────────────────────────────────────────────────
+        async toggle(item) {
+            const before = { checked: item.checked, in_round: item.in_round };
+            item.checked = !item.checked;
+            item.in_round = item.checked;
+            if (item.checked && navigator.vibrate) navigator.vibrate(12);
+            try {
+                const saved = await this.request('PATCH', `/items/${item.id}/toggle`, { checked: item.checked });
+                const mine = this.items.find((i) => i.id === item.id);
+                // Tapped again meanwhile: the later answer is the one to keep.
+                if (mine && mine.checked === saved.checked) this.store(saved);
+            } catch {
+                Object.assign(item, before);
+                this.flash(this.text.failed, true);
             }
-
-            const name = this.quickName.trim();
-            if (!name) return;
-            this.quickName = '';
-            this.dismissSuggestions();
-            await this.postItem({ name, quantity: 1, unit: 'piece' });
-            await this.loadItems();
         },
-
-        async loadProducts() {
+        step(item, direction) {
+            const by = bigSteps[item.unit] || 1;
+            const next = Math.round((+item.quantity + direction * by) * 100) / 100;
+            if (next < 0.1) return;
+            item.quantity = next;
+            this.changes++;
+            // One request for a burst of taps. Until it leaves, a refresh would
+            // bring the old number back.
+            this.cancelStep(item.id);
+            this.quantityTimers[item.id] = setTimeout(() => {
+                delete this.quantityTimers[item.id];
+                this.request('PUT', `/items/${item.id}`, { quantity: item.quantity })
+                    .catch(() => this.flash(this.text.failed, true));
+            }, 350);
+        },
+        cancelStep(id) {
+            clearTimeout(this.quantityTimers[id]);
+            delete this.quantityTimers[id];
+        },
+        async remove(item) {
+            const i = this.items.indexOf(item);
+            this.items = this.items.filter((x) => x.id !== item.id);
+            if (this.editing?.id === item.id) this.editing = null;
             try {
-                const res = await fetch('/api/products?per_page=200', { headers: { 'Accept': 'application/json' } });
-                if (!res.ok) return;
-                const data = await res.json();
-                this.products = data.data || data;
-            } catch (e) { /* ignore */ }
+                await this.request('DELETE', `/items/${item.id}`);
+            } catch {
+                this.items.splice(i, 0, item);
+                this.flash(this.text.failed, true);
+            }
         },
-        selectProduct(p) {
-            if (!p) return;
-            this.itemForm.name = p.name;
-            this.itemForm.unit = p.unit || 'piece';
-            this.itemForm.quantity = p.default_quantity || 1;
-            this.itemForm.barcode = p.barcode || null;
+        async toggleShared() {
+            const is_shared = !this.list.is_shared;
+            try {
+                await this.request('PUT', '', { is_shared });
+                this.list.is_shared = is_shared;
+                this.flash(is_shared ? this.text.sharedOn : this.text.sharedOff);
+            } catch { this.flash(this.text.failed, true); }
         },
-
-        async postItem(payload) {
-            return fetch(`/api/shopping-lists/${this.list.id}/items`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json', 'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
-                },
-                body: JSON.stringify(payload),
-            });
+        async clearBought() {
+            if (!confirm(this.text.clearConfirm)) return;
+            try {
+                await this.request('DELETE', '/checked');
+                this.items = this.items.filter((i) => !i.checked);
+            } catch { this.flash(this.text.failed, true); }
         },
 
-        async saveItem() {
+        // ── The drawer ─────────────────────────────────────────────────────
+        edit(item) {
+            this.editing = item;
+            this.manualBarcode = '';
+            this.form = {
+                name: item.name, quantity: +item.quantity, unit: item.unit,
+                price: item.price === null ? '' : +item.price,
+                note: item.note || '', aisle: item.aisle,
+            };
+        },
+        async save() {
+            const id = this.editing.id;
             this.saving = true;
-            const method = this.editingItem ? 'PUT' : 'POST';
-            const url = this.editingItem
-                ? `/api/shopping-lists/${this.list.id}/items/${this.editingItem.id}`
-                : `/api/shopping-lists/${this.list.id}/items`;
+            this.cancelStep(id);
             try {
-                const res = await fetch(url, {
-                    method,
-                    headers: {
-                        'Content-Type': 'application/json', 'Accept': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
-                    },
-                    body: JSON.stringify(this.itemForm),
-                });
-                if (!res.ok) { this.flash('Failed to save item', true); this.saving = false; return; }
-                this.addItemModalOpen = false;
-                this.editingItem = null;
-                this.itemForm = { name: '', quantity: 1, unit: 'piece' };
-                await this.loadItems();
-            } catch (err) {
-                this.flash(err.message, true);
+                this.store(await this.request('PUT', `/items/${id}`, {
+                    ...this.form,
+                    price: this.form.price === '' ? null : this.form.price,
+                }));
+                this.editing = null;
+            } catch (e) {
+                this.flash(e.status === 422 && e.message ? e.message : this.text.failed, true);
             }
             this.saving = false;
         },
 
-        // Adjust quantity inline
-        async bumpQuantity(item, delta) {
-            const q = Math.max(0.1, Math.round((parseFloat(item.quantity) + delta) * 100) / 100);
-            item.quantity = q; // optimistic
-            await fetch(`/api/shopping-lists/${this.list.id}/items/${item.id}`, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json', 'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
-                },
-                body: JSON.stringify({ quantity: q }),
-            });
+        // ── Barcodes ───────────────────────────────────────────────────────
+        get hasCamera() { return !!navigator.mediaDevices?.getUserMedia; },
+        scan(item = null) {
+            this.scanTarget = item?.id ?? null;
+            window.dispatchEvent(new CustomEvent('open-barcode-scanner'));
         },
-
-        async deleteItem(id) {
-            this.items = this.items.filter(i => i.id !== id); // optimistic
-            await fetch(`/api/shopping-lists/${this.list.id}/items/${id}`, {
-                method: 'DELETE',
-                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
-            });
+        handleBarcode(code) {
+            const item = this.items.find((i) => i.id === this.scanTarget);
+            this.scanTarget = null;
+            return item ? this.link(item, code) : this.addBarcode(code);
         },
-
-        // ── Barcode ────────────────────────────────────────────────────────
-        async scanBarcode() {
-            if (!this.barcodeInput) return;
-            this.barcodeLoading = true;
+        async link(item, code) {
+            const barcode = String(code).trim();
+            if (!barcode || this.linking) return;
+            this.linking = true;
             try {
-                const res = await fetch('/api/shopping-lists/lookup-barcode', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json', 'Accept': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
-                    },
-                    body: JSON.stringify({ barcode: this.barcodeInput }),
-                });
-                if (res.ok) this.barcodeResult = await res.json(); else this.flash('Product not found', true);
+                const { item: saved, known } = await this.request('PUT', `/items/${item.id}/barcode`, { barcode });
+                this.afterLink(saved);
+                this.flash(known ? this.text.barcodeSaved : this.text.barcodeSavedUnknown);
             } catch (e) {
-                this.flash('Error scanning barcode', true);
+                this.flash(e.status === 422 && e.message ? e.message : this.text.failed, true);
             }
-            this.barcodeLoading = false;
+            this.linking = false;
         },
-        async addFromBarcode() {
-            if (!this.barcodeResult) return;
-            await this.postItem({
-                name: this.barcodeResult.name, quantity: 1, unit: 'piece', barcode: this.barcodeResult.barcode,
-            });
-            this.barcodeResult = null;
-            this.barcodeInput = '';
-            await this.loadItems();
+        async unlink(item) {
+            this.linking = true;
+            try {
+                this.afterLink((await this.request('DELETE', `/items/${item.id}/barcode`)).item);
+            } catch { this.flash(this.text.failed, true); }
+            this.linking = false;
         },
-
-        flash(msg, isError = false) {
-            this.toast = { msg, isError };
-            setTimeout(() => { this.toast = null; }, 2500);
+        /** Show the new product; what is half-typed in the drawer stays. */
+        afterLink(saved) {
+            const mine = this.store(saved);
+            this.manualBarcode = '';
+            if (this.editing?.id === saved.id) {
+                if (this.form.aisle === this.editing.aisle) this.form.aisle = saved.aisle;
+                this.editing = mine;
+            }
         },
     };
 };

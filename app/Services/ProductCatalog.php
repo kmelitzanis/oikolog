@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Models\ProductName;
 use App\Models\ProductPurchase;
 use App\Models\ShoppingListItem;
 use App\Models\User;
@@ -103,7 +104,7 @@ class ProductCatalog
             return null;
         }
 
-        $product = Product::named($name)->first()
+        $product = $this->findByName($name, $user)
             ?? $this->createFromItem($item, $user);
 
         if ($item->product_id !== $product->id) {
@@ -111,6 +112,91 @@ class ProductCatalog
         }
 
         return $product;
+    }
+
+    /**
+     * What this person means by a name: the product their household scanned for it,
+     * or else the catalogue entry spelled the same.
+     */
+    public function findByName(string $name, ?User $user = null): ?Product
+    {
+        $remembered = $user
+            ? ProductName::knownTo($user)->get(Product::nameKey($name))?->product
+            : null;
+
+        return $remembered ?? Product::named($name)->first();
+    }
+
+    /**
+     * Tie a scanned barcode to a line that was only words until now.
+     *
+     * The line keeps the words, the product brings everything else, and the
+     * pairing is remembered: writing the same words next time finds the same
+     * product. Returns whether Open Food Facts (or the catalogue) knew it.
+     */
+    public function attachBarcode(ShoppingListItem $item, string $barcode, User $user): bool
+    {
+        $typed = $item->product;
+        $product = $this->findOrCreateByBarcode($barcode, $user);
+        $known = $product !== null;
+
+        return DB::transaction(function () use ($item, $barcode, $user, $typed, $product, $known) {
+            if (! $product) {
+                // Nobody knows this code, but it is still this product's code.
+                $product = $typed && ! $typed->barcode ? $typed : new Product([
+                    'name' => $item->name,
+                    'unit' => $item->unit ?: 'piece',
+                    'source' => Product::SOURCE_MANUAL,
+                    'user_id' => $user->id,
+                ]);
+                $product->barcode = $barcode;
+            }
+
+            if ($product->name === 'Unknown') {
+                $product->name = $item->name;
+            }
+            $product->aisle ??= $typed?->aisle;
+            $product->save();
+
+            $this->pointAt($item, $product, $barcode);
+            $this->rememberName($item->name, $product, $user);
+
+            return $known;
+        });
+    }
+
+    /** Undo a wrong scan: the line goes back to being just its words. */
+    public function detachBarcode(ShoppingListItem $item, User $user): void
+    {
+        DB::transaction(function () use ($item, $user) {
+            // For the whole household, or the wrong product would come back.
+            ProductName::whereIn('user_id', $user->householdIds())
+                ->where('name_key', Product::nameKey($item->name))
+                ->delete();
+
+            $item->barcode = null;
+            $plain = Product::named($item->name)->whereNull('barcode')->first()
+                ?? $this->createFromItem($item, $user);
+
+            $this->pointAt($item, $plain, null);
+        });
+    }
+
+    public function rememberName(string $name, Product $product, User $user): void
+    {
+        ProductName::updateOrCreate(
+            ['user_id' => $user->id, 'name_key' => Product::nameKey($name)],
+            ['product_id' => $product->id, 'name' => trim($name)],
+        );
+    }
+
+    /** Move a line, and the purchase its tick recorded, to another product. */
+    private function pointAt(ShoppingListItem $item, Product $product, ?string $barcode): void
+    {
+        $item->update(['product_id' => $product->id, 'barcode' => $barcode]);
+        $item->setRelation('product', $product);
+
+        ProductPurchase::where('shopping_list_item_id', $item->id)->update(['product_id' => $product->id]);
     }
 
     /** A product for a hand-typed line, so it can have a page of its own. */
@@ -153,16 +239,37 @@ class ProductCatalog
                 'shopping_list_item_id' => $item->id,
                 'quantity' => (float) ($item->quantity ?: 1),
                 'unit' => $item->unit ?: 'piece',
+                'price' => $item->price,
                 'purchased_at' => now(),
                 'purchased_by' => $buyer->id,
             ]);
         });
     }
 
-    /** Un-ticking an item takes the purchase back off the history. */
-    public function undoPurchase(ShoppingListItem $item): void
+    /**
+     * Un-ticking an item takes the purchase back, but only while the shopping
+     * round it belongs to is still on. Later than that it means "we need it
+     * again": the purchase happened and stays, and only lets go of the line so
+     * the next tick is recorded as a new one.
+     */
+    public function undoPurchase(ShoppingListItem $item, bool $sameRound = true): void
     {
-        ProductPurchase::where('shopping_list_item_id', $item->id)->delete();
+        $purchases = ProductPurchase::where('shopping_list_item_id', $item->id);
+
+        $sameRound ? $purchases->delete() : $purchases->update(['shopping_list_item_id' => null]);
+    }
+
+    /** A price or quantity filled in after the tick belongs to that purchase too. */
+    public function syncPurchase(ShoppingListItem $item): void
+    {
+        if ($item->checkedThisRound()) {
+            ProductPurchase::where('shopping_list_item_id', $item->id)->update([
+                'product_id' => $item->product_id,
+                'quantity' => (float) $item->quantity,
+                'unit' => $item->unit,
+                'price' => $item->price,
+            ]);
+        }
     }
 
     /**

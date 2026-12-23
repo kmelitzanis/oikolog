@@ -85,7 +85,7 @@ class ProductController extends Controller
 
         // "On a list right now" — the unticked lines pointing here.
         $openItems = $product->listItems()->with('shoppingList:id,name')
-            ->whereHas('shoppingList', fn($q) => $q->where('user_id', $user->id))
+            ->whereHas('shoppingList', fn($q) => $q->visibleTo($user))
             ->where('checked', false)->get();
 
         $rhythm = [
@@ -137,7 +137,7 @@ class ProductController extends Controller
     /** Give a hand-typed shopping list line a product page of its own. */
     public function promote(Request $request, ShoppingListItem $item)
     {
-        abort_unless($item->shoppingList?->user_id === $request->user()->id, 403);
+        abort_unless($item->shoppingList?->isVisibleTo($request->user()), 403);
 
         if ($item->product_id) {
             return redirect()->route('products.show', $item->product_id);

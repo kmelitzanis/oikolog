@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Aisles;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,10 +18,14 @@ class ShoppingListItem extends Model
         'name',
         'quantity',
         'unit',
+        'price',
+        'note',
         'barcode',
         'nutrition',
         'checked',
         'checked_at',
+        'added_by',
+        'checked_by',
     ];
 
     protected function casts(): array
@@ -30,6 +35,7 @@ class ShoppingListItem extends Model
             'checked'   => 'boolean',
             'checked_at' => 'datetime',
             'quantity'  => 'decimal:2',
+            'price'     => 'decimal:2',
         ];
     }
 
@@ -61,6 +67,27 @@ class ShoppingListItem extends Model
         return $this->checked
             && $this->checked_at
             && $this->checked_at->gt(now()->subHours(self::ROUND_HOURS));
+    }
+
+    /**
+     * The line as the shopping list page draws it: the stored fields plus the
+     * aisle, picture and scan state worked out from its product.
+     */
+    public function present(): array
+    {
+        $this->loadMissing('product');
+        $product = $this->product;
+
+        return array_merge(
+            $this->toArray(),
+            Aisles::describe($this->name, $product?->aisle, $product?->name),
+            [
+                'key' => Product::nameKey($this->name),
+                'image' => $product?->imageUrl(),
+                'has_barcode' => (bool) $product?->barcode,
+                'in_round' => $this->checkedThisRound(),
+            ],
+        );
     }
 
     /** Nutri-Score to show beside the line, from the product if linked. */

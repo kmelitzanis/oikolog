@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Models\ProductName;
+use App\Support\Aisles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -36,26 +38,41 @@ class ProductController extends Controller
             return response()->json([]);
         }
 
+        // Compared without accents or case, and `%` typed by hand is a letter.
+        $household = $request->user()->householdIds();
+        $names = ProductName::knownTo($request->user())->keyBy('product_id');
+        $mine = $names->filter(fn ($n) => str_contains($n->name_key, Product::nameKey($term)))->keys();
+        // The bare word is not offered next to the product it stands for.
+        $replaced = $names->pluck('name_key');
+
         $products = Product::query()
-            ->withCount('purchases')
-            ->where('name', 'like', '%' . $term . '%')
-            // Prefix matches first — they are what the user is most likely typing.
-            ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$term . '%'])
+            ->withCount(['purchases' => fn ($q) => $q->whereIn('purchased_by', $household)])
+            ->where(fn ($q) => $q->whereRaw("name_key LIKE ? ESCAPE '!'", ['%' . $this->escapeLike($term) . '%'])->orWhereIn('id', $mine))
+            ->where(fn ($q) => $q->whereNotNull('barcode')->orWhereNotIn('name_key', $replaced))
+            // Prefix matches first: they are what the user is most likely typing.
+            ->orderByRaw("CASE WHEN name_key LIKE ? ESCAPE '!' THEN 0 ELSE 1 END", [$this->escapeLike($term) . '%'])
             ->orderByDesc('purchases_count')
             ->orderBy('name')
             ->limit(6)
-            ->get(['id', 'name', 'brand', 'unit', 'default_quantity', 'nutri_score', 'image_url', 'image_path']);
+            ->get(['id', 'name', 'aisle', 'brand', 'unit', 'default_quantity', 'nutri_score', 'image_url', 'image_path']);
 
         return response()->json($products->map(fn(Product $p) => [
             'id' => $p->id,
-            'name' => $p->name,
+            'name' => $names->get($p->id)?->name ?? $p->name,
+            'full_name' => $p->name,
             'brand' => $p->brand,
             'unit' => $p->unit,
             'default_quantity' => $p->default_quantity,
             'nutri_score' => $p->nutri_score,
             'image' => $p->imageUrl(),
+            'emoji' => Aisles::describe($p->name, $p->aisle)['emoji'],
             'purchases_count' => $p->purchases_count,
         ]));
+    }
+
+    private function escapeLike(string $term): string
+    {
+        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], Product::nameKey($term));
     }
 
     public function categories(Request $request): JsonResponse

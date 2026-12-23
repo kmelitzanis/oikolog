@@ -6,6 +6,9 @@
         pending: @js(__('messages.left_to_buy')),
         nothing: @js(__('messages.nothing_to_buy')),
         empty:   @js(__('messages.no_items')),
+        confirm: @js(__('messages.list_delete_confirm')),
+        hasFamily: @js((bool) auth()->user()->family_id),
+        failed:  @js(__('messages.list_failed')),
      })" x-init="init()" class="max-w-5xl mx-auto">
 
     {{-- Header --}}
@@ -65,19 +68,29 @@
                         </div>
                     </div>
 
-                    {{-- A shopping list is never "complete" — items come back
-                         every week — so it carries a plain item count rather
-                         than a progress bar. --}}
+                    {{-- What is still to buy, as pictures. --}}
+                    <div class="flex items-center gap-1.5 h-10 mb-3" aria-hidden="true">
+                        <template x-for="emoji in list.preview" :key="emoji">
+                            <span class="w-9 h-9 rounded-xl bg-gray-50 dark:bg-slate-900/60 flex items-center justify-center text-lg" x-text="emoji"></span>
+                        </template>
+                    </div>
+
+                    {{-- A shopping list is never "complete": items come back
+                         every week, so it carries a plain count. --}}
                     <div class="text-xs font-semibold text-gray-500 dark:text-slate-400"
                          x-text="itemsLabel(list)"></div>
+                    <div x-show="hasFamily && list.is_shared" class="flex items-center gap-1 mt-1.5 text-xs text-gray-500 dark:text-slate-400">
+                        <span class="material-icons-round text-sm">group</span>
+                        <span class="truncate" x-text="list.owned ? @js(__('messages.list_share')) : @js(__('messages.list_of')).replace(':name', list.owner_name)"></span>
+                    </div>
                 </a>
 
                 {{-- Actions --}}
-                <div class="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition">
+                <div class="absolute bottom-3.5 right-3 flex gap-1 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition">
                     <button @click.prevent.stop="openEdit(list)" class="w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-900/70 backdrop-blur text-gray-400 hover:text-amber-700 flex items-center justify-center shadow-sm transition">
                         <span class="material-icons-round text-base">edit</span>
                     </button>
-                    <button @click.prevent.stop="deleteList(list.id)" class="w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-900/70 backdrop-blur text-gray-400 hover:text-red-500 flex items-center justify-center shadow-sm transition">
+                    <button x-show="list.owned" @click.prevent.stop="deleteList(list.id)" class="w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-900/70 backdrop-blur text-gray-400 hover:text-red-500 flex items-center justify-center shadow-sm transition">
                         <span class="material-icons-round text-base">delete</span>
                     </button>
                 </div>
@@ -102,6 +115,13 @@
                     <textarea x-model="form.description" rows="2"
                               class="w-full bg-gray-50 dark:bg-slate-700 dark:text-white border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 resize-none"></textarea>
                 </div>
+                <label x-show="'is_shared' in form" class="flex items-start gap-3 p-3 rounded-xl bg-gray-50 dark:bg-slate-700/60 cursor-pointer">
+                    <input type="checkbox" x-model="form.is_shared" class="mt-0.5 w-4 h-4 accent-amber-500">
+                    <span>
+                        <span class="block text-sm font-semibold text-gray-900 dark:text-white">{{ __('messages.list_share') }}</span>
+                        <span class="block text-xs text-gray-500 dark:text-slate-400" x-text="form.is_shared ? @js(__('messages.list_shared_on')) : @js(__('messages.list_shared_off'))"></span>
+                    </span>
+                </label>
                 <div class="flex gap-3 pt-2">
                     <button type="submit" :disabled="saving" class="flex-1 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-900 font-semibold rounded-xl py-2.5 text-sm transition">
                         <span x-text="saving ? '…' : '{{ __('messages.save') }}'"></span>

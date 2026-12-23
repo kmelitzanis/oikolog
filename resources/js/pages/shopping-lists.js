@@ -5,6 +5,8 @@ window.shoppingListsApp = function (labels = {}) {
         pendingLabel: labels.pending ?? '',
         nothingLabel: labels.nothing ?? '',
         emptyLabel:   labels.empty ?? '',
+        confirmLabel: labels.confirm ?? '',
+        failedLabel:  labels.failed ?? '',
 
         lists: [],
         loading: false,
@@ -12,7 +14,8 @@ window.shoppingListsApp = function (labels = {}) {
         createModalOpen: false,
         searchQuery: '',
         editingList: null,
-        form: { name: '', description: '' },
+        form: {},
+        hasFamily: !!labels.hasFamily,
 
         async init() {
             await this.loadLists();
@@ -46,12 +49,15 @@ window.shoppingListsApp = function (labels = {}) {
 
         openCreate() {
             this.editingList = null;
-            this.form = { name: '', description: '' };
+            this.form = { name: '', description: '', ...(this.hasFamily ? { is_shared: true } : {}) };
             this.createModalOpen = true;
         },
         openEdit(list) {
             this.editingList = list;
-            this.form = { name: list.name, description: list.description };
+            this.form = {
+                name: list.name, description: list.description,
+                ...(list.owned && this.hasFamily ? { is_shared: list.is_shared } : {}),
+            };
             this.createModalOpen = true;
         },
 
@@ -73,7 +79,7 @@ window.shoppingListsApp = function (labels = {}) {
 
                 if (!res.ok) {
                     const error = await res.json();
-                    alert('Error: ' + (error.message || 'Failed to save list'));
+                    alert(error.message || this.failedLabel);
                     this.saving = false;
                     return;
                 }
@@ -81,16 +87,16 @@ window.shoppingListsApp = function (labels = {}) {
                 this.saving = false;
                 this.createModalOpen = false;
                 this.editingList = null;
-                this.form = { name: '', description: '' };
+                this.form = {};
                 await this.loadLists();
             } catch (err) {
-                alert('Error: ' + err.message);
+                alert(this.failedLabel);
                 this.saving = false;
             }
         },
 
         async deleteList(id) {
-            if (!confirm('Are you sure?')) return;
+            if (!confirm(this.confirmLabel)) return;
             await fetch(`/api/shopping-lists/${id}`, {
                 method: 'DELETE',
                 headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },

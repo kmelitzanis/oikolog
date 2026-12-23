@@ -27,7 +27,7 @@ class Product extends Model
 
     protected $fillable = [
         'name', 'description', 'ingredients_text', 'allergens', 'brand', 'barcode',
-        'category', 'unit', 'default_quantity', 'net_quantity', 'serving_size',
+        'category', 'aisle', 'unit', 'default_quantity', 'net_quantity', 'serving_size',
         'image_path', 'image_url', 'nutrition', 'nutri_score', 'eco_score',
         'nova_group', 'source', 'last_synced_at', 'is_edited', 'user_id',
     ];
@@ -82,6 +82,12 @@ class Product extends Model
     public function listItems(): HasMany
     {
         return $this->hasMany(ShoppingListItem::class);
+    }
+
+    /** What people call this product on their lists. */
+    public function names(): HasMany
+    {
+        return $this->hasMany(ProductName::class);
     }
 
     public function creator(): BelongsTo

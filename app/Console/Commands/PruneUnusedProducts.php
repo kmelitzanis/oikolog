@@ -29,6 +29,8 @@ class PruneUnusedProducts extends Command
             ->where('created_at', '<', now()->subDays($days))
             ->whereDoesntHave('purchases')
             ->whereDoesntHave('listItems')
+            // Someone scanned it onto a line of theirs: that is worth keeping.
+            ->whereDoesntHave('names')
             ->get();
 
         if ($stale->isEmpty()) {
