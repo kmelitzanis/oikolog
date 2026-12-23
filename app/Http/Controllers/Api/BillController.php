@@ -48,7 +48,7 @@ class BillController extends Controller
         $data = $request->validate([
             'name'               => ['required', 'string', 'max:120'],
             'description'        => ['nullable', 'string', 'max:2000'],
-            'category_id'        => ['required', 'exists:categories,id'],
+            'category_id'        => ['required', $this->visibleCategory($request)],
             'assigned_to'        => ['nullable', 'string', $this->householdMember($request)],
             'amount'             => ['required', 'numeric', 'min:0.01'],
             'frequency'          => ['required', 'in:once,daily,weekly,biweekly,monthly,bimonthly,quarterly,semiannual,yearly'],
@@ -92,7 +92,7 @@ class BillController extends Controller
         $data = $request->validate([
             'name'               => ['sometimes', 'string', 'max:120'],
             'description'        => ['nullable', 'string', 'max:2000'],
-            'category_id'        => ['sometimes', 'exists:categories,id'],
+            'category_id'        => ['sometimes', $this->visibleCategory($request)],
             'assigned_to'        => ['nullable', 'string', $this->householdMember($request)],
             'amount'             => ['sometimes', 'numeric', 'min:0.01'],
             'frequency'          => ['sometimes', 'in:once,daily,weekly,biweekly,monthly,bimonthly,quarterly,semiannual,yearly'],
@@ -119,12 +119,16 @@ class BillController extends Controller
             || (array_key_exists('frequency_interval', $data) && (int) $data['frequency_interval'] !== (int) $bill->frequency_interval)
             || (isset($data['start_date']) && \Carbon\Carbon::parse($data['start_date'])->toDateString() !== optional($bill->start_date)->toDateString());
 
-        $bill->update($data);
+        $hadEnded = $bill->hasEnded();
+        $bill->fill($data);
 
         if ($scheduleChanged && ! isset($data['next_due_date'])) {
             $bill->realignNextDueDate();
-            $bill->save();
         }
+        if (! isset($data['is_active'])) {
+            $bill->syncEnded($hadEnded);
+        }
+        $bill->save();
 
         return response()->json(['data' => $this->billResource($bill->load('category'))]);
     }
@@ -285,6 +289,16 @@ class BillController extends Controller
                 || ($user->family_id && \App\Models\User::whereKey($value)->where('family_id', $user->family_id)->exists());
 
             if (! $ok) {
+                $fail(__('messages.invalid_selection'));
+            }
+        };
+    }
+
+    /** A category id must name one this user can see. */
+    private function visibleCategory(Request $request): \Closure
+    {
+        return function (string $attribute, $value, \Closure $fail) use ($request) {
+            if (! \App\Models\Category::visibleTo($request->user())->whereKey($value)->exists()) {
                 $fail(__('messages.invalid_selection'));
             }
         };

@@ -85,7 +85,7 @@ class BillController extends Controller
 
     public function create()
     {
-        $categories = Category::orderBy('name')->get();
+        $categories = Category::visibleTo(request()->user())->orderBy('name')->get();
         $providers = Provider::with('categories')->orderBy('name')->get()
             ->map(fn($p) => [
                 'id' => $p->id,
@@ -272,7 +272,7 @@ class BillController extends Controller
     public function edit(Bill $bill)
     {
         $this->authorizeEdit($bill);
-        $categories = Category::orderBy('name')->get();
+        $categories = Category::visibleTo(request()->user())->orderBy('name')->get();
         $providers = Provider::with('categories')->orderBy('name')->get()
             ->map(fn($p) => [
                 'id' => $p->id,
@@ -313,6 +313,7 @@ class BillController extends Controller
         $scheduleChanged = $bill->frequency !== $data['frequency']
             || optional($bill->start_date)->toDateString() !== \Carbon\Carbon::parse($data['start_date'])->toDateString();
 
+        $hadEnded = $bill->hasEnded();
         $bill->fill($data);
         if ($debt !== ($bill->debt_remaining === null ? null : (float) $bill->debt_remaining)) {
             $bill->setDebtRemaining($debt);
@@ -320,6 +321,7 @@ class BillController extends Controller
         if ($scheduleChanged) {
             $bill->realignNextDueDate();
         }
+        $bill->syncEnded($hadEnded);
         $bill->save();
 
         $this->storeReceipts($request, $bill);
@@ -435,7 +437,7 @@ class BillController extends Controller
     {
         $this->authorizeView($bill);
 
-        $lastPayment = $bill->payments()->latest('paid_at')->first();
+        $lastPayment = $bill->payments()->latest('paid_at')->latest('id')->first();
 
         if (!$lastPayment) {
             if (request()->wantsJson() || request()->ajax()) {
@@ -538,7 +540,7 @@ class BillController extends Controller
         return [
             'name'               => ['required', 'string', 'max:120'],
             'description'        => ['nullable', 'string', 'max:2000'],
-            'category_id'        => ['required', 'exists:categories,id'],
+            'category_id'        => ['required', $this->visibleCategory($request)],
             'provider_id'        => ['nullable', 'exists:providers,id'],
             // Only an account this user can see — the id comes from the form.
             'default_account_id' => ['nullable', 'string', function (string $attribute, $value, \Closure $fail) use ($request) {
@@ -569,6 +571,16 @@ class BillController extends Controller
             'receipts'           => ['nullable', 'array', 'max:10'],
             'receipts.*'         => ['file', 'mimes:jpg,jpeg,png,webp,gif,pdf', 'max:10240'],
         ];
+    }
+
+    /** A category id must name one this user can see. */
+    private function visibleCategory(Request $request): \Closure
+    {
+        return function (string $attribute, $value, \Closure $fail) use ($request) {
+            if (! Category::visibleTo($request->user())->whereKey($value)->exists()) {
+                $fail(__('messages.invalid_selection'));
+            }
+        };
     }
 
     /** The user's vehicles, for the bill form's "which car" field. */

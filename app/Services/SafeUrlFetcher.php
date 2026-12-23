@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\SizeCapFilter;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -48,17 +49,30 @@ class SafeUrlFetcher
             // the check with a public IP and the connection with 127.0.0.1.
             $ip = $this->assertSafe($current);
 
-            $response = Http::withHeaders([
+            // Not Guzzle's `stream` option: that hands the request to PHP's own
+            // stream wrapper, which ignores every curl option, the pin included.
+            // The capped buffer keeps the size limit instead: a write past it
+            // fails, which makes curl drop the connection.
+            $limit = (object) ['max' => self::MAX_BYTES, 'exceeded' => false];
+            $sink = SizeCapFilter::buffer($limit);
+
+            try {
+                $response = Http::withHeaders([
                     'User-Agent' => self::USER_AGENT,
                     'Accept'     => $acceptTypes ? implode(',', $acceptTypes) : 'text/html,application/xhtml+xml',
                 ])
                 ->timeout(self::TIMEOUT_SECONDS)
                 ->withoutRedirecting()
                 ->withOptions([
-                    'stream' => true,
-                    'curl'   => [CURLOPT_RESOLVE => [$this->resolveEntry($current, $ip)]],
+                    'sink' => $sink,
+                    // A proxy from the environment would resolve the name itself.
+                    'proxy' => '',
+                    'curl'  => [CURLOPT_RESOLVE => [$this->resolveEntry($current, $ip)]],
                 ])
                 ->get($current);
+            } catch (\Throwable $e) {
+                throw new RuntimeException(__($limit->exceeded ? 'messages.import_too_large' : 'messages.import_unreachable'), 0, $e);
+            }
 
             if ($response->redirect()) {
                 $location = $response->header('Location');
@@ -85,11 +99,10 @@ class SafeUrlFetcher
     }
 
     /**
-     * Read at most MAX_BYTES, streaming.
+     * Read at most MAX_BYTES.
      *
-     * Buffering the whole body and measuring it afterwards enforces nothing —
-     * by then a multi-gigabyte response is already in memory. Reading in chunks
-     * lets the transfer be abandoned as soon as it goes over.
+     * The transfer itself is already capped by the buffer it was written to;
+     * this is the same limit again, for a response that came another way.
      */
     private function readCapped(\Illuminate\Http\Client\Response $response): string
     {
@@ -100,6 +113,9 @@ class SafeUrlFetcher
         }
 
         $stream = $response->toPsrResponse()->getBody();
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
         $body = '';
 
         while (! $stream->eof()) {
@@ -201,14 +217,29 @@ class SafeUrlFetcher
      * FILTER_FLAG_NO_PRIV_RANGE covers 10/8, 172.16/12, 192.168/16 and fc00::/7;
      * NO_RES_RANGE covers loopback, link-local (including the 169.254.169.254
      * metadata address), 0.0.0.0/8 and the other reserved blocks.
+     *
+     * GLOBAL_RANGE adds what those two let through: 100.64/10, which is where
+     * Tailscale and carrier NAT live, benchmarking nets and 6to4. Multicast
+     * and NAT64 (an IPv4 address in IPv6 clothing) still pass it, so they are
+     * named here.
      */
     private function isPublicIp(string $ip): bool
     {
-        return (bool) filter_var(
+        $packed = @inet_pton($ip);
+        if ($packed === false) {
+            return false;
+        }
+
+        $first = ord($packed[0]);
+        $special = strlen($packed) === 4
+            ? $first >= 224
+            : $first === 0xff || str_starts_with($packed, "\x00\x64\xff\x9b");
+
+        return ! $special && filter_var(
             $ip,
             FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-        );
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE
+        ) !== false;
     }
 
     /** Resolve a possibly-relative Location header against the URL it came from. */

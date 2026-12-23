@@ -18,6 +18,15 @@
             $catLabels[] = __('messages.expense_category_other') . ' (+' . $categories->slice(6)->count() . ')';
             $catValues[] = $restCats;
         }
+
+        // Likewise for income: past six names the legend runs over the ring.
+        $topSources = $incomeSources->take(5);
+        $sourceLabels = $topSources->keys()->all();
+        $sourceValues = $topSources->values()->all();
+        if ($incomeSources->count() > 5) {
+            $sourceLabels[] = __('messages.expense_category_other') . ' (+' . ($incomeSources->count() - 5) . ')';
+            $sourceValues[] = round($incomeSources->slice(5)->sum(), 2);
+        }
     @endphp
 
     <x-page-header :title="__('messages.reports')" :subtitle="__('messages.reports_subtitle')">
@@ -122,7 +131,7 @@
             <h2 class="{{ $sectionLabel }} mb-2">{{ __('messages.reports_income_sources') }}</h2>
             <x-chart type="donut" :height="300" :currency="$currency"
                      :colors="['#10b981', '#14b8a6', '#3b82f6', '#8b5cf6', '#f59e0b', '#64748b']"
-                     :labels="$incomeSources->keys()->all()" :series="$incomeSources->values()->all()"
+                     :labels="$sourceLabels" :series="$sourceValues"
                      :total-label="__('messages.reports_total')" />
         </x-card>
     </div>

@@ -76,7 +76,7 @@ class ProductController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:5000',
             'brand' => 'nullable|string|max:100',
-            'barcode' => 'nullable|string|max:50',
+            'barcode' => 'nullable|string|max:50|unique:products,barcode',
             'category' => 'nullable|string|max:100',
             'unit' => 'nullable|string|max:50',
             'default_quantity' => 'nullable|numeric|min:0.01',
@@ -103,7 +103,7 @@ class ProductController extends Controller
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string|max:5000',
             'brand' => 'nullable|string|max:100',
-            'barcode' => 'nullable|string|max:50',
+            'barcode' => 'nullable|string|max:50|unique:products,barcode,' . $product->id,
             'category' => 'nullable|string|max:100',
             'unit' => 'nullable|string|max:50',
             'default_quantity' => 'nullable|numeric|min:0.01',
@@ -118,6 +118,8 @@ class ProductController extends Controller
     public function destroy(Request $request, Product $product): JsonResponse
     {
         abort_unless($product->user_id === $request->user()->id, 403);
+        // Deleting it would erase what was bought; the web page refuses too.
+        abort_if($product->purchases()->exists(), 409, __('messages.product_has_purchases'));
         $product->delete();
         return response()->json(null, 204);
     }

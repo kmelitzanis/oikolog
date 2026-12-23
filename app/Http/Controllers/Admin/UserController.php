@@ -51,8 +51,14 @@ class UserController extends Controller
             'currency_code' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/'],
             'locale' => ['nullable', 'string', 'in:en,el'],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            'is_admin' => ['nullable', 'boolean'],
         ]);
 
+        // The form has always had this box; it was ignored on save. Nobody
+        // takes the role from themselves, which could leave no admin at all.
+        $data['is_admin'] = $user->is($request->user()) || $request->boolean('is_admin');
+
+        $passwordChanged = !empty($data['password']);
         if (!empty($data['password'])) {
             $data['password'] = Hash::make($data['password']);
         } else {
@@ -60,6 +66,13 @@ class UserController extends Controller
         }
 
         $user->update($data);
+
+        if ($passwordChanged) {
+            // As when people change it themselves: older sign-ins end.
+            $user->tokens()->delete();
+            $user->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->save();
+        }
+
         return redirect()->route('admin.users.index')->with('success', 'User updated.');
     }
 

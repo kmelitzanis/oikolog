@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\IncomeController;
 use App\Http\Controllers\Api\MealieRecipeController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ShoppingListController;
+use App\Http\Middleware\RequireFullToken;
 use Illuminate\Support\Facades\Route;
 
 // ── Public ────────────────────────────────────────────────────────────────────
@@ -31,12 +32,13 @@ Route::get('/media/recipes/{uuid}/images/{file}', [MealieRecipeController::class
     ->whereUuid('uuid');
 
 // ── Authenticated ─────────────────────────────────────────────────────────────
-Route::middleware(['auth:sanctum,web'])->group(function () {
+// Full tokens and browser sessions only: a recipes key stops at the group above.
+Route::middleware(['auth:sanctum,web', RequireFullToken::class])->group(function () {
 
     Route::prefix('auth')->group(function () {
         Route::get('/me',          [AuthController::class, 'me']);
         Route::put('/profile',     [AuthController::class, 'updateProfile']);
-        Route::put('/password',    [AuthController::class, 'updatePassword']);
+        Route::put('/password',    [AuthController::class, 'updatePassword'])->middleware('throttle:5,1');
         Route::post('/logout',     [AuthController::class, 'logout']);
         Route::post('/logout-all', [AuthController::class, 'logoutAll']);
     });

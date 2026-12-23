@@ -24,3 +24,10 @@ scout-report*.md
 /storage/framework/cache/*
 /storage/framework/sessions/*
 /storage/framework/views/*
+
+# Not needed to run the app.
+/.claude
+/.github
+/scripts
+/site
+/tests

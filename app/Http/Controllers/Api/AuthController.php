@@ -8,6 +8,7 @@ use App\Services\TwoFactorVerifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
@@ -23,7 +24,9 @@ class AuthController extends Controller
 
         $user = User::where('email', $data['email'])->first();
 
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
+        // An unknown address hashes too, so the response time does not tell
+        // which addresses have an account.
+        if (! ($user ? Hash::check($data['password'], $user->password) : ! Hash::make($data['password']))) {
             return response()->json(['message' => __('messages.invalid_credentials')], 401);
         }
 
@@ -106,7 +109,11 @@ class AuthController extends Controller
         ]);
 
         $user = $request->user();
-        $user->update(['password' => Hash::make($data['password'])]);
+        $user->forceFill([
+            'password'       => Hash::make($data['password']),
+            // Voids "remember me" cookies on every other device.
+            'remember_token' => Str::random(60),
+        ])->save();
 
         // Every other token was issued against the old password.
         $current = $user->currentAccessToken();

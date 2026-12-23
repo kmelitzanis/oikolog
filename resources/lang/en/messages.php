@@ -991,4 +991,6 @@ return [
     'reports_sheet_monthly' => 'By month',
     'reports_sheet_categories' => 'By category',
     'reports_sheet_payments' => 'Bill payments',
+    'bill_already_settled' => 'This bill is already settled.',
+    'category_in_use' => 'Bills still use this category. Move them to another one first.',
 ];

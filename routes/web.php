@@ -196,8 +196,8 @@ Route::middleware('auth')->group(function () {
         ->name('mailbox.')
         ->group(function () {
             Route::post('/', 'update')->name('update');
-            Route::post('/test', 'test')->name('test');
-            Route::post('/scan', 'scan')->name('scan');
+            Route::post('/test', 'test')->middleware('throttle:10,1')->name('test');
+            Route::post('/scan', 'scan')->middleware('throttle:10,1')->name('scan');
             Route::get('/microsoft/connect', 'microsoftConnect')->name('microsoft.connect');
             Route::get('/microsoft/callback', 'microsoftCallback')->name('microsoft.callback');
             Route::post('/disconnect', 'disconnect')->name('disconnect');

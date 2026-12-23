@@ -30,6 +30,8 @@ class User extends Authenticatable
             'notifications_enabled' => 'boolean',
             'is_admin' => 'boolean',
             'two_factor_enabled' => 'boolean',
+            // Whoever reads the database must not be able to make codes.
+            'two_factor_secret' => 'encrypted',
         ];
     }
 

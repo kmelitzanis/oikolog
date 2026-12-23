@@ -23,6 +23,13 @@ function money(currency, value, short = false) {
     return currency ? `${text} ${currency === 'EUR' ? '€' : currency}` : text;
 }
 
+// ApexCharts writes names into its legend and tooltips as HTML, and they are
+// whatever someone typed as a bill's name. Look-alike brackets keep the text
+// readable where it is drawn as plain text, which an escaped one would not.
+const plain = (value) => String(value ?? '').replaceAll('<', '\u2039').replaceAll('>', '\u203A');
+
+const shorten = (value, max) => (value.length > max ? value.slice(0, max - 1).trimEnd() + '…' : value);
+
 function themed(config) {
     const dark = isDark();
     const ink = dark ? '#94a3b8' : '#6b7280';
@@ -46,7 +53,7 @@ function themed(config) {
         },
         theme: { mode: dark ? 'dark' : 'light' },
         colors: config.colors ?? ['#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#ef4444', '#14b8a6', '#ec4899', '#64748b'],
-        series: config.series ?? [],
+        series: (config.series ?? []).map((s) => (s && typeof s === 'object' ? { ...s, name: plain(s.name) } : s)),
         dataLabels: { enabled: false },
         legend: {
             show: config.legend ?? true,
@@ -74,7 +81,7 @@ function themed(config) {
     };
 
     if (isPie) {
-        options.labels = config.labels ?? [];
+        options.labels = (config.labels ?? []).map(plain);
         options.stroke = { width: 2, colors: [dark ? '#1e293b' : '#ffffff'] };
         options.plotOptions = {
             pie: {
@@ -96,7 +103,7 @@ function themed(config) {
         };
     } else {
         options.xaxis = {
-            categories: config.categories ?? [],
+            categories: (config.categories ?? []).map(plain),
             axisBorder: { show: false },
             axisTicks: { show: false },
             ...(horizontal ? { tickAmount: 4 } : {}),
@@ -110,7 +117,7 @@ function themed(config) {
             labels: {
                 style: { fontSize: '11px' },
                 maxWidth: horizontal ? 160 : 80,
-                ...(horizontal ? {} : { formatter: (v) => money(currency, v, true) }),
+                ...(horizontal ? { formatter: (v) => (typeof v === 'string' ? shorten(v, 22) : v) } : { formatter: (v) => money(currency, v, true) }),
             },
         };
         options.plotOptions = {

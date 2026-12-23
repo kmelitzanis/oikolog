@@ -5,7 +5,7 @@ services:
     container_name: oikolog-app
     restart: unless-stopped
     working_dir: /var/www/html
-    environment:
+    environment: &app-environment
       # Production by default: debug pages print stack traces and settings to
       # whoever triggers an error. Set APP_ENV=local / APP_DEBUG=true only on a
       # machine nobody else can reach.
@@ -13,6 +13,8 @@ services:
       - APP_DEBUG=${APP_DEBUG:-false}
       - APP_KEY=${APP_KEY}
       - APP_URL=${APP_URL:-http://localhost:8000}
+      # Decides what "today" is: due dates, and which day a payment may carry.
+      - APP_TIMEZONE=${APP_TIMEZONE:-Europe/Athens}
       - DB_HOST=db
       - DB_PORT=3306
       - DB_DATABASE=${DB_DATABASE:-oikolog}
@@ -58,8 +60,27 @@ services:
     networks:
       - oikolog
 
+  # Runs what routes/console.php schedules: the invoice mail scan and the
+  # clean-up of unused photos and products. Without it none of them ever run.
+  scheduler:
+    image: kostasmel/oikolog-app:latest
+    container_name: oikolog-scheduler
+    restart: unless-stopped
+    working_dir: /var/www/html
+    # As the web app's user, so the log files it creates stay writable to both.
+    user: www-data
+    entrypoint: ["php", "artisan", "schedule:work"]
+    environment: *app-environment
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - app-storage:/var/www/html/storage
+    networks:
+      - oikolog
+
   webserver:
-    image: nginx:1.25-alpine
+    image: nginx:1.28-alpine
     container_name: oikolog-web
     restart: unless-stopped
     ports:

@@ -215,6 +215,11 @@ class VehicleController extends Controller
         $this->authorizeVehicle($request, $vehicle);
         abort_unless($reminder->vehicle_id === $vehicle->id, 404);
 
+        // A second tap must not open a second next reminder.
+        if ($reminder->completed_at) {
+            return back();
+        }
+
         $reminder->update(['completed_at' => now()]);
 
         if ($reminder->interval_months || $reminder->interval_km) {
@@ -224,7 +229,7 @@ class VehicleController extends Controller
                 'interval_months' => $reminder->interval_months,
                 'interval_km'     => $reminder->interval_km,
                 'due_date'        => $reminder->interval_months
-                    ? Carbon::today()->addMonths($reminder->interval_months)
+                    ? Carbon::today()->addMonthsNoOverflow($reminder->interval_months)
                     : null,
                 'due_km'          => $reminder->interval_km
                     ? (int) $vehicle->odometer_km + (int) $reminder->interval_km

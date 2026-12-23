@@ -43,7 +43,7 @@ class ProductCatalogTest extends TestCase
                     'allergens_tags' => ['en:milk'],
                     'categories_tags' => ['en:dairies'],
                     'nutriments' => [
-                        'energy_kcal_100g' => 46,
+                        'energy-kcal_100g' => 46,
                         'proteins_100g' => 3.2,
                         'carbohydrates_100g' => 4.7,
                         'fat_100g' => 1.5,
@@ -315,7 +315,8 @@ class ProductCatalogTest extends TestCase
         ]);
         $item = $list->items()->first();
 
-        $this->actingAs($user)->post(route('products.promote', $item))
+        // The API call left Sanctum as the default guard; a browser uses `web`.
+        $this->actingAs($user, 'web')->post(route('products.promote', $item))
             ->assertRedirect(route('products.show', $item->product_id));
 
         $this->assertSame(1, Product::count());

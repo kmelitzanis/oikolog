@@ -193,8 +193,8 @@ Useful commands:
 ### Scheduled work
 
 Invoice scanning and the two pruning jobs are registered in `routes/console.php` and only run if Laravel's
-scheduler is running. Without this cron entry the app works fine: mailboxes simply go unscanned and orphaned
-files accumulate:
+scheduler is running. The Docker Compose file runs it as its own `scheduler` service. Anywhere else, add this cron
+entry; without it the app works fine, but mailboxes go unscanned and orphaned files accumulate:
 
 ```
 * * * * * cd /path/to/oikolog && php artisan schedule:run >> /dev/null 2>&1

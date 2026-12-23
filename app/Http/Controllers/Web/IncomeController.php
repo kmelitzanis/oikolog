@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Account;
 use App\Models\Income;
 use App\Models\User;
+use App\Services\IncomeReceipts;
 use App\Services\Ledger;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class IncomeController extends Controller
 {
@@ -90,7 +90,7 @@ class IncomeController extends Controller
 
         $income = Income::create([
             ...$data,
-            'currency_code' => $request->user()->currency_code,
+            'currency_code' => $request->user()->currency_code ?? 'EUR',
             'is_shared' => $shared,
             'created_by' => $request->user()->id,
             'family_id' => $shared ? $request->user()->family_id : null,
@@ -261,7 +261,7 @@ class IncomeController extends Controller
      * can be overridden — a salary rarely lands on exactly the planned day or
      * to the cent.
      */
-    public function markReceived(Request $request, Income $income, Ledger $ledger)
+    public function markReceived(Request $request, Income $income, IncomeReceipts $receipts)
     {
         $this->authorizeAccess($income);
 
@@ -283,29 +283,7 @@ class IncomeController extends Controller
             $account = Account::forUser($request->user())->find($income->account_id);
         }
 
-        DB::transaction(function () use ($income, $receivedAt, $account, $amount, $ledger, $request) {
-            // Re-read under a lock so two taps (or two people) cannot both
-            // pass the check below against the same, not yet advanced, date.
-            $income = Income::whereKey($income->getKey())->lockForUpdate()->firstOrFail();
-
-            // One receipt per cycle: until the expected date is close (or past),
-            // there is nothing to receive — and a second tap would deposit the
-            // same money twice and skip a month.
-            abort_unless($income->canReceiveNow(), 422, __('messages.income_not_due_yet'));
-
-            $nextDate = $income->calculateNextDate();
-            $income->update([
-                'last_received_date' => $receivedAt->toDateString(),
-                // The date this receipt settles — how late or early it came is
-                // measured against it.
-                'last_expected_date' => $income->next_date?->toDateString(),
-                'next_date' => $nextDate ? $nextDate->toDateString() : $income->next_date,
-            ]);
-
-            if ($account) {
-                $ledger->deposit($account, $amount, $receivedAt, $request->user()->id, $income->name, $income);
-            }
-        });
+        $receipts->receive($income, $request->user(), $account, $amount, $receivedAt);
 
         return back()->with('success', $account
             ? __('messages.income_deposited', ['account' => $account->name])

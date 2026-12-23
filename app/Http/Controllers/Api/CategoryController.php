@@ -13,8 +13,7 @@ class CategoryController extends Controller
     {
         $user = $request->user();
 
-        $categories = Category::where('is_system', true)
-            ->when($user->family_id, fn($q) => $q->orWhere('family_id', $user->family_id))
+        $categories = Category::visibleTo($user)
             ->orderBy('name')
             ->get();
 
@@ -36,7 +35,7 @@ class CategoryController extends Controller
         $data = $request->validate([
             'name'      => ['required', 'string', 'max:60'],
             'icon'      => ['nullable', 'string', 'max:60'],
-            'color_hex' => ['nullable', 'string', 'max:9'],
+            'color_hex' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/'],
         ]);
 
         $category = Category::create([
@@ -57,7 +56,10 @@ class CategoryController extends Controller
     public function destroy(Request $request, Category $category): JsonResponse
     {
         abort_if($category->is_system, 403, 'Cannot delete system categories.');
-        abort_unless($category->family_id === $request->user()->family_id, 403, 'Not yours.');
+        // Both sides must name a family: null === null let anyone without one
+        // delete the categories that belong to nobody.
+        abort_unless($category->family_id !== null && $category->family_id === $request->user()->family_id, 403, 'Not yours.');
+        abort_if($category->bills()->exists(), 422, __('messages.category_in_use'));
         $category->delete();
         return response()->json(['message' => 'Deleted.']);
     }

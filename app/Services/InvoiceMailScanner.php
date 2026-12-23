@@ -62,7 +62,9 @@ class InvoiceMailScanner
             Log::warning("Mailbox {$mailbox->id} scan failed. " . $e->getMessage());
             $mailbox->forceFill(['last_scanned_at' => now(), 'last_error' => mb_substr($message, 0, 255)])->save();
 
-            return $result + ['error' => $message];
+            // Not `$result + [...]`: that keeps the null already there, and a
+            // failed scan reported success.
+            return ['error' => $message] + $result;
         }
 
         foreach ($messages as $message) {

@@ -171,7 +171,7 @@
         <select name="category_id" @change="$el.form.submit()"
                 class="bg-white dark:bg-slate-800 dark:text-white border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition">
             <option value="">{{ __('messages.all_categories') }}</option>
-            @foreach(\App\Models\Category::orderBy('name')->get() as $cat)
+            @foreach(\App\Models\Category::visibleTo(auth()->user())->orderBy('name')->get() as $cat)
                 <option
                     value="{{ $cat->id }}" {{ request('category_id') == $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
             @endforeach

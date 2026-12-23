@@ -594,6 +594,37 @@ class Bill extends Model implements HasMedia
             : round($remaining + $paidOff, 2);
     }
 
+    /** Whether the schedule has run past the bill's end date. */
+    public function hasEnded(): bool
+    {
+        return $this->end_date !== null && $this->next_due_date !== null
+            && $this->next_due_date->gt($this->end_date);
+    }
+
+    /**
+     * After an edit, retire a paid bill whose schedule now ends before its
+     * next cycle, or bring one back whose end date was moved on. Not saved.
+     */
+    public function syncEnded(bool $hadEnded): void
+    {
+        if ($this->hasEnded() && $this->last_paid_date) {
+            $this->is_active = false;
+        } elseif ($hadEnded && ! $this->hasEnded() && ! $this->isPaidOff()) {
+            $this->is_active = true;
+        }
+    }
+
+    /**
+     * Whether there is nothing left to pay, now or later: a paid one-off, a
+     * cleared debt, or a schedule that has reached its end.
+     */
+    public function isFinished(): bool
+    {
+        return ($this->isOneOff() && $this->isCurrentCyclePaid())
+            || $this->isPaidOff()
+            || ($this->hasEnded() && $this->last_paid_date !== null && ! $this->hasPartialPayment());
+    }
+
     /** Whether the debt is cleared, so the schedule has run its course. */
     public function isPaidOff(): bool
     {

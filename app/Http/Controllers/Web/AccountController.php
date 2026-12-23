@@ -37,7 +37,7 @@ class AccountController extends Controller
 
         Account::create([
             ...$data,
-            'currency_code' => $request->user()->currency_code,
+            'currency_code' => $request->user()->currency_code ?? 'EUR',
             'created_by' => $request->user()->id,
             'family_id' => $data['is_shared'] ? $request->user()->family_id : null,
         ]);

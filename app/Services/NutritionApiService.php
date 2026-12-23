@@ -83,7 +83,9 @@ class NutritionApiService
             'brand' => $product['brands'] ?? null,
             'image_url' => $product['image_url'] ?? null,
             'nutrition' => [
-                'calories' => $nutrients['energy_kcal'] ?? $nutrients['energy_kcal_100g'] ?? null,
+                // Hyphenated, unlike every other key. Per 100 g only: the bare
+                // `energy-kcal` can be per serving.
+                'calories' => $nutrients['energy-kcal_100g'] ?? null,
                 'protein' => $nutrients['proteins_100g'] ?? null,
                 'carbs' => $nutrients['carbohydrates_100g'] ?? null,
                 'fat' => $nutrients['fat_100g'] ?? null,

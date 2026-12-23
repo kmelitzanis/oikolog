@@ -991,4 +991,6 @@ return [
     'reports_sheet_monthly' => 'Ανά μήνα',
     'reports_sheet_categories' => 'Ανά κατηγορία',
     'reports_sheet_payments' => 'Πληρωμές λογαριασμών',
+    'bill_already_settled' => 'Αυτός ο λογαριασμός έχει ήδη εξοφληθεί.',
+    'category_in_use' => 'Η κατηγορία χρησιμοποιείται από λογαριασμούς. Άλλαξέ τους κατηγορία πρώτα.',
 ];

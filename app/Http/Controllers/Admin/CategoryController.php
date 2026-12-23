@@ -50,6 +50,11 @@ class CategoryController extends Controller
 
     public function destroy(Category $category)
     {
+        // Bills need their category; the database refuses, as a 500 page.
+        if ($category->bills()->exists()) {
+            return redirect()->route('admin.categories.index')->with('error', __('messages.category_in_use'));
+        }
+
         $category->delete();
         return redirect()->route('admin.categories.index')->with('success', 'Category deleted.');
     }

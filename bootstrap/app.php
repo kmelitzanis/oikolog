@@ -19,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
         ]);
+        // A session signed in with the old password ends when it changes.
+        $middleware->authenticateSessions();
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
         ]);

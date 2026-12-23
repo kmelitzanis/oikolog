@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
 use App\Models\Income;
+use App\Services\IncomeReceipts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,7 +15,7 @@ class IncomeController extends Controller
     {
         $incomes = Income::forUser($request->user())
             ->orderByDesc('next_date')
-            ->paginate($request->integer('per_page', 50));
+            ->paginate(min(100, max(1, $request->integer('per_page', 50))));
 
         return response()->json([
             'data' => $incomes->map(fn($i) => $this->resource($i)),
@@ -45,7 +47,7 @@ class IncomeController extends Controller
 
         $income = Income::create([
             ...$data,
-            'currency_code' => $request->user()->currency_code,
+            'currency_code' => $request->user()->currency_code ?? 'EUR',
             'is_shared' => $shared,
             'created_by' => $request->user()->id,
             'family_id' => $shared ? $request->user()->family_id : null,
@@ -101,15 +103,16 @@ class IncomeController extends Controller
         return response()->json(['message' => 'Income deleted.']);
     }
 
-    public function markReceived(Request $request, Income $income): JsonResponse
+    /** Same rules as the web page; the money goes to the income's own account. */
+    public function markReceived(Request $request, Income $income, IncomeReceipts $receipts): JsonResponse
     {
         $this->gate($request, $income);
 
-        $next = $income->calculateNextDate();
-        $income->update([
-            'last_received_date' => now()->toDateString(),
-            'next_date' => $next ? $next->toDateString() : $income->next_date,
-        ]);
+        $account = $income->account_id
+            ? Account::forUser($request->user())->find($income->account_id)
+            : null;
+
+        $receipts->receive($income, $request->user(), $account);
 
         return response()->json(['data' => $this->resource($income->fresh()), 'message' => 'Marked as received.']);
     }

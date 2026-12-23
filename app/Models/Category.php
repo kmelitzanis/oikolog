@@ -34,6 +34,17 @@ class Category extends Model
         return ['is_system' => 'boolean'];
     }
 
+    /**
+     * The categories a user may pick from: the shared ones, and their own
+     * family's. Another family's custom categories are not theirs to see.
+     */
+    public function scopeVisibleTo($query, ?User $user)
+    {
+        return $query->where(fn ($q) => $q->where('is_system', true)
+            ->orWhereNull('family_id')
+            ->when($user?->family_id, fn ($q, $familyId) => $q->orWhere('family_id', $familyId)));
+    }
+
     public function family(): BelongsTo
     {
         return $this->belongsTo(Family::class);

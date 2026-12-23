@@ -80,6 +80,12 @@ class BillPayments
             // settling the same cycle from the same stale balance.
             $bill = Bill::whereKey($bill->getKey())->lockForUpdate()->firstOrFail();
 
+            // A second tap on a one-off, or on a loan's last instalment, would
+            // take the money out of the account again for nothing owed.
+            if ($bill->isFinished()) {
+                throw ValidationException::withMessages(['account_id' => __('messages.bill_already_settled')]);
+            }
+
             // periodAmount() prefers this cycle's recorded figure over the
             // template amount, which for a varying bill is only an estimate.
             $periodAmount = $bill->cost_varies && ! empty($data['custom_amount'])
@@ -149,6 +155,12 @@ class BillPayments
                     'last_paid_date'    => $paidAt->toDateString(),
                     'next_due_date'     => $nextDue?->toDateString() ?? $bill->next_due_date,
                 ]);
+
+                // The last cycle before the end date is paid: there is no next
+                // one. It used to roll on and read as overdue for ever.
+                if ($bill->hasEnded()) {
+                    $bill->update(['is_active' => false]);
+                }
             }
 
             $this->drawDownDebt($bill, $payAmount);
@@ -175,7 +187,11 @@ class BillPayments
     public function remove(Bill $bill, Payment $payment): void
     {
         DB::transaction(function () use ($bill, $payment) {
-            $latest    = $bill->payments()->latest('paid_at')->first();
+            Bill::whereKey($bill->getKey())->lockForUpdate()->first();
+            $bill->refresh();
+
+            // The id breaks a tie between two payments in the same second.
+            $latest    = $bill->payments()->latest('paid_at')->latest('id')->first();
             $wasLatest = $latest && $latest->getKey() === $payment->getKey();
 
             $wasPartial   = $payment->is_partial;
@@ -188,7 +204,7 @@ class BillPayments
             $this->restoreDebt($bill, $undoneAmount);
 
             // Whatever remains is the new "last paid", null when none is left.
-            $prevPayment = $bill->payments()->latest('paid_at')->first();
+            $prevPayment = $bill->payments()->latest('paid_at')->latest('id')->first();
 
             if (! $wasLatest) {
                 $bill->update(['last_paid_date' => $prevPayment?->paid_at?->toDateString()]);
@@ -222,6 +238,7 @@ class BillPayments
             // the payment was made, which moved the schedule (paid early on
             // the 3rd, a bill due on the 5th came back due on the 3rd) and
             // for a one-off, which never advanced, invented a new due date.
+            $hadEnded = $bill->hasEnded();
             $previousDue = $bill->next_due_date ? $bill->retreatDate($bill->next_due_date) : null;
 
             $bill->update([
@@ -232,6 +249,11 @@ class BillPayments
                 'last_paid_date'    => $prevPayment?->paid_at?->toDateString(),
                 'next_due_date'     => ($previousDue ?? $bill->next_due_date)?->toDateString(),
             ]);
+
+            // Undoing the payment that closed the schedule reopens it.
+            if ($hadEnded && ! $bill->hasEnded() && ! $bill->isPaidOff()) {
+                $bill->update(['is_active' => true]);
+            }
         });
     }
 

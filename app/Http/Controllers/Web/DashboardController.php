@@ -7,6 +7,9 @@ use App\Models\Bill;
 use App\Models\Expense;
 use App\Models\Income;
 use App\Models\User;
+use App\Models\Vehicle;
+use App\Models\VehicleExpense;
+use App\Support\HouseholdReport;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -70,7 +73,10 @@ class DashboardController extends Controller
         $purchases = Expense::forUser($user)->inMonth(now())->get(['amount']);
         $stats['month_purchases']       = round((float) $purchases->sum('amount'), 2);
         $stats['month_purchases_count'] = $purchases->count();
-        $stats['month_spent']           = round($monthPaid + $stats['month_purchases'], 2);
+        $vehicleCosts = (float) VehicleExpense::whereIn('vehicle_id', Vehicle::forUser($user)->select('id'))
+            ->whereBetween('spent_at', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
+            ->sum('amount');
+        $stats['month_spent']           = round($monthPaid + $stats['month_purchases'] + $vehicleCosts, 2);
 
         // Received is counted the way the income page counts it, so the two agree.
         $stats['month_income_expected'] = round($incomes->sum(
@@ -96,37 +102,13 @@ class DashboardController extends Controller
         $chartSpending = [];
         $chartIncome = [];
 
-        // Build spending per month using actual payment records
-        $userBillIds = Bill::forUser($user)->pluck('id');
-        // Grouped in PHP rather than SQL: DATE_FORMAT is MySQL-only, so the
-        // previous version made this whole page a 500 on SQLite. A year of one
-        // household's payments is a handful of rows.
-        $payments12 = \App\Models\Payment::whereIn('bill_id', $userBillIds)
-            ->where('paid_at', '>=', now()->subMonths(11)->startOfMonth())
-            ->get(['paid_at', 'amount'])
-            ->groupBy(fn($p) => $p->paid_at->format('Y-m'))
-            ->map(fn($group) => (float) $group->sum('amount'));
-
-        // Purchases are spending too; without them the chart showed bills only.
-        $purchases12 = Expense::forUser($user)
-            ->where('spent_at', '>=', now()->subMonths(11)->startOfMonth())
-            ->get(['spent_at', 'amount'])
-            ->groupBy(fn($e) => $e->spent_at->format('Y-m'))
-            ->map(fn($group) => (float) $group->sum('amount'));
-
-        // Build income per month using monthly equivalents (projected flat)
-        $allIncomes = Income::forUser($user)->active()->get();
-        $monthlyIncomeAmt = round($allIncomes->sum(fn($i) => $i->monthlyEquivalent()), 2);
-
-        for ($i = 11; $i >= 0; $i--) {
-            // Anchor to the 1st before stepping back: subMonths() from a 31st
-            // overflows short months (July 31 − 5 lands in March, not February),
-            // which dropped a month from the series and repeated another.
-            $month = now()->startOfMonth()->subMonths($i);
-            $ym = $month->format('Y-m');
-            $chartMonths[] = $month->translatedFormat('M y');
-            $chartSpending[] = round((float)($payments12[$ym] ?? 0) + (float)($purchases12[$ym] ?? 0), 2);
-            $chartIncome[] = $monthlyIncomeAmt;
+        // The reports page's own figures, so the two always agree: money that
+        // was really spent and really received. Income used to be today's
+        // monthly average drawn across every past month.
+        foreach ((new HouseholdReport($user, '12m'))->monthly() as $row) {
+            $chartMonths[] = $row['month']->translatedFormat('M y');
+            $chartSpending[] = $row['spent'];
+            $chartIncome[] = $row['income'];
         }
 
         $chartData = [
@@ -223,7 +205,9 @@ class DashboardController extends Controller
         $remember = $request->boolean('remember');
         $user = User::where('email', $credentials['email'])->first();
 
-        if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+        // An unknown address hashes too, so the response time does not tell
+        // which addresses have an account.
+        if (! ($user ? Hash::check($credentials['password'], $user->password) : ! Hash::make($credentials['password']))) {
             return back()->withErrors(['email' => __('messages.invalid_credentials')])->onlyInput('email');
         }
 
@@ -350,6 +334,10 @@ class DashboardController extends Controller
             // A new password should end "remember me" everywhere else:
             // cycling the token voids every other device's recaller cookie.
             // This browser is signed straight back in with the new one.
+            // API sign-ins end too. The SparkyFitness key stays: it reads
+            // recipes only, and has its own revoke button.
+            $user->tokens()->where('name', '!=', SparkyFitnessController::TOKEN_NAME)->delete();
+
             $remembered = $request->cookies->has(Auth::guard('web')->getRecallerName());
             $user->setRememberToken(Str::random(60));
             $user->save();
