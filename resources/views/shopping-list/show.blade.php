@@ -196,7 +196,6 @@
                                 <span class="w-6 h-6 rounded-full border-2 border-gray-300 dark:border-slate-500 group-hover/tick:border-emerald-500 group-hover/tick:bg-emerald-500/15 transition"></span>
                             </button>
                             <button type="button" @click="edit(item)" class="flex-1 min-w-0 flex items-center gap-3 py-2 text-left">
-                                <x-product-tile of="item" />
                                 <span class="min-w-0 flex-1">
                                     <span class="flex items-center gap-2">
                                         <span class="font-semibold text-[0.95rem] leading-snug text-gray-900 dark:text-white line-clamp-2 break-words" x-text="item.name"></span>
@@ -252,7 +251,6 @@
                                     </span>
                                 </button>
                                 <button type="button" @click="edit(item)" class="flex-1 min-w-0 flex items-center gap-3 py-1.5 text-left opacity-70">
-                                    <x-product-tile of="item" size="w-9 h-9 rounded-xl text-lg" />
                                     <span class="min-w-0 flex-1 truncate text-sm font-medium text-gray-500 dark:text-slate-400 line-through" x-text="item.name"></span>
                                     <span class="text-xs text-gray-500 dark:text-slate-400 truncate max-w-[6rem]" x-show="who(item)" x-text="who(item)"></span>
                                     <span class="text-xs text-gray-500 dark:text-slate-400" x-text="amount(item)"></span>
@@ -353,7 +351,6 @@
                 <template x-for="item in missing" :key="item.id">
                     <button type="button" @click="hasCamera ? scan(item) : (missingOpen = false, edit(item))"
                             class="w-full flex items-center gap-3 p-2 rounded-xl text-left hover:bg-gray-50 dark:hover:bg-slate-700/40 transition">
-                        <x-product-tile of="item" />
                         <span class="flex-1 min-w-0 truncate font-semibold text-sm text-gray-900 dark:text-white" x-text="item.name"></span>
                         <span class="material-icons-round text-amber-600 dark:text-amber-400">qr_code_scanner</span>
                     </button>

@@ -109,7 +109,7 @@ class QuickShoppingListTest extends TestCase
         $this->quick(['text' => '2 γάλα, 1,5 κιλό πατάτες, ψωμί'])->assertOk()->assertJsonCount(3, 'items');
 
         $this->assertSame(
-            [['γάλα', '2.00', 'piece'], ['πατάτες', '1.50', 'kg'], ['ψωμί', '1.00', 'piece']],
+            [['Γάλα', '2.00', 'piece'], ['Πατάτες', '1.50', 'kg'], ['Ψωμί', '1.00', 'piece']],
             $this->list->items()->orderBy('id')->get()->map(fn ($i) => [$i->name, $i->quantity, $i->unit])->sortBy(0)->values()->all(),
         );
     }
@@ -151,7 +151,7 @@ class QuickShoppingListTest extends TestCase
         $this->patchJson($this->url("/items/{$item->id}/toggle")); // bought first, scanned at home
 
         $this->putJson($this->url("/items/{$item->id}/barcode"), ['barcode' => '5201234567890'])
-            ->assertOk()->assertJson(['known' => true, 'item' => ['name' => 'γάλα', 'has_barcode' => true]]);
+            ->assertOk()->assertJson(['known' => true, 'item' => ['name' => 'Γάλα', 'has_barcode' => true]]);
 
         $product = Product::where('barcode', '5201234567890')->first();
         $this->assertSame($product->id, ProductPurchase::first()->product_id);
@@ -163,7 +163,7 @@ class QuickShoppingListTest extends TestCase
 
         // It is offered once, under the user's own word.
         $names = array_column($this->getJson('/api/products/suggest?q=γαλ')->json(), 'name');
-        $this->assertSame(['γάλα'], $names);
+        $this->assertSame(['Γάλα'], $names);
         $memory = collect($this->getJson('/api/shopping-lists/memory')->json('recent'));
         $this->assertSame([$product->id], $memory->pluck('product_id')->all());
     }
@@ -339,5 +339,20 @@ class QuickShoppingListTest extends TestCase
         $theirs = ShoppingList::create(['user_id' => $relative->id, 'name' => 'Theirs']);
         $this->actingAs($relative)->postJson("/api/shopping-lists/{$theirs->id}/quick", ['text' => 'Milk'])
             ->assertJsonPath('items.0.item.has_barcode', true);
+    }
+
+    public function test_names_start_with_a_capital_even_when_stored_before(): void
+    {
+        $item = $this->item('άνηθος');
+        $this->assertSame('Άνηθος', $item->getRawOriginal('name'));
+        $this->assertSame('Άνηθος', $item->product->getRawOriginal('name'));
+        $this->assertSame('Coca Cola', $this->item('coca Cola')->name);
+        $this->assertSame('7up', $this->item('7up')->name);
+
+        ShoppingListItem::whereKey($item->id)->toBase()->update(['name' => 'άνηθος']);
+        $this->getJson($this->url())->assertOk()->assertJsonFragment(['name' => 'Άνηθος']);
+        // Still the same thing, however it is typed next time.
+        $this->quick(['text' => 'ανηθοσ, ΆΝΗΘΟΣ'])->assertOk();
+        $this->assertSame(1, $this->list->items()->where('product_id', $item->product_id)->count());
     }
 }

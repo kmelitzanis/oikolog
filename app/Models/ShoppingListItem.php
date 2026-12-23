@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\CapitalizesName;
 use App\Support\Aisles;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ShoppingListItem extends Model
 {
-    use HasUlids, HasFactory;
+    use CapitalizesName, HasUlids, HasFactory;
 
     protected $fillable = [
         'shopping_list_id',

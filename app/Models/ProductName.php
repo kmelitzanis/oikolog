@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\CapitalizesName;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
@@ -12,6 +13,8 @@ use Illuminate\Support\Collection;
  */
 class ProductName extends Model
 {
+    use CapitalizesName;
+
     protected $fillable = ['user_id', 'product_id', 'name', 'name_key'];
 
     /**

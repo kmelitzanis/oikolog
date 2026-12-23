@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\CapitalizesName;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Product extends Model
 {
-    use HasFactory;
+    use CapitalizesName, HasFactory;
 
     public const SOURCE_API = 'open_food_facts';
     public const SOURCE_MANUAL = 'manual';
