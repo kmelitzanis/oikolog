@@ -85,6 +85,7 @@ Route::middleware(['auth:sanctum,web', RequireFullToken::class])->group(function
         Route::get('/{list}',                       [ShoppingListController::class, 'show']);
         Route::post('/{list}/quick',                [ShoppingListController::class, 'quickAdd'])->middleware('throttle:120,1');
         Route::delete('/{list}/checked',            [ShoppingListController::class, 'clearChecked']);
+        Route::put('/{list}/barcode-skips',         [ShoppingListController::class, 'skipBarcodes']);
         Route::put('/{list}/items/{item}/barcode',  [ShoppingListController::class, 'attachBarcode'])->middleware('throttle:60,1');
         Route::delete('/{list}/items/{item}/barcode', [ShoppingListController::class, 'detachBarcode']);
         Route::put('/{list}',                       [ShoppingListController::class, 'update']);

@@ -254,7 +254,7 @@ class QuickShoppingListTest extends TestCase
         $this->actingAs($this->user, 'web');
         $this->get(route('shopping-list.show', $this->list))->assertOk()->assertSee('shoppingListApp', false);
         $this->get(route('shopping-list.index'))->assertOk();
-        $this->assertSame(['🥛'], $this->getJson('/api/shopping-lists')->json('data.0.preview'));
+        $this->assertSame(['Milk'], $this->getJson('/api/shopping-lists')->json('data.0.preview'));
     }
 
     // ── Sharing with the family ──────────────────────────────────────────
@@ -354,5 +354,31 @@ class QuickShoppingListTest extends TestCase
         // Still the same thing, however it is typed next time.
         $this->quick(['text' => 'ανηθοσ, ΆΝΗΘΟΣ'])->assertOk();
         $this->assertSame(1, $this->list->items()->where('product_id', $item->product_id)->count());
+    }
+
+    public function test_a_barcode_can_be_declined_for_good_by_the_family(): void
+    {
+        $family = Family::create(['name' => 'Home', 'owner_id' => $this->user->id]);
+        $this->user->update(['family_id' => $family->id]);
+        $this->list->update(['is_shared' => true]);
+        $partner = User::factory()->create(['family_id' => $family->id]);
+        $stranger = User::factory()->create();
+
+        $item = $this->item('αυγά');
+        $skip = function (bool $skip) use (&$item) {
+            return $this->putJson($this->url('/barcode-skips'), ['items' => [$item->id], 'skip' => $skip]);
+        };
+        $skip(true)->assertOk()->assertJson(['barcode_skips' => ['αυγα']]);
+        $skip(true)->assertOk()->assertJsonCount(1, 'barcode_skips');
+
+        // It outlives the line, and holds for whoever shops next.
+        $item->delete();
+        $this->actingAs($partner)->getJson($this->url())->assertOk()->assertJson(['barcode_skips' => ['αυγα']]);
+
+        $item = $this->item('Αυγά');
+        $skip(false)->assertOk()->assertJsonCount(0, 'barcode_skips');
+
+        $this->actingAs($stranger);
+        $skip(true)->assertForbidden();
     }
 }

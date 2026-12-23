@@ -56,42 +56,54 @@
     {{-- Grid --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <template x-for="list in lists" :key="list.id">
-            <x-card flush class="group relative hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
-                <a :href="'/shopping-lists/' + list.id" class="block p-5">
-                    <div class="flex items-start justify-between gap-3 mb-4">
+            <x-card flush class="group relative hover:border-amber-500 hover:shadow-lg transition-all duration-200">
+                <a :href="'/shopping-lists/' + list.id" class="flex flex-col h-full p-5">
+                    <div class="flex items-center gap-3 pr-20">
+                        <span class="w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center"
+                              :class="pendingOf(list) ? 'bg-linear-to-br from-amber-400 to-orange-500 text-slate-900' : 'bg-gray-100 dark:bg-slate-700/60 text-gray-400 dark:text-slate-500'">
+                            <span class="material-icons-round">shopping_basket</span>
+                        </span>
                         <div class="min-w-0">
-                            <h3 class="font-bold text-gray-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-400 transition truncate" x-text="list.name"></h3>
-                            <p class="text-xs text-gray-400 dark:text-slate-500 mt-0.5 line-clamp-1" x-text="list.description || ''"></p>
-                        </div>
-                        <div class="w-10 h-10 shrink-0 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center">
-                            <span class="material-icons-round text-amber-500">shopping_basket</span>
+                            <h3 class="font-bold text-gray-900 dark:text-white truncate" x-text="list.name"></h3>
+                            <p class="text-xs text-gray-500 dark:text-slate-400 truncate" x-show="list.description" x-text="list.description"></p>
                         </div>
                     </div>
 
-                    {{-- What is still to buy, as pictures. --}}
-                    <div class="flex items-center gap-1.5 h-10 mb-3" aria-hidden="true">
-                        <template x-for="emoji in list.preview" :key="emoji">
-                            <span class="w-9 h-9 rounded-xl bg-gray-50 dark:bg-slate-900/60 flex items-center justify-center text-lg" x-text="emoji"></span>
-                        </template>
+                    {{-- The top of the list, as it is written. --}}
+                    <div class="flex-1 sm:min-h-[7.5rem] my-4">
+                        <ul class="space-y-2" x-show="list.preview.length">
+                            <template x-for="(name, i) in previewOf(list)" :key="i">
+                                <li class="flex items-center gap-2.5 text-sm text-gray-700 dark:text-slate-200">
+                                    <span class="w-4 h-4 shrink-0 rounded-full border-2 border-gray-300 dark:border-slate-600" aria-hidden="true"></span>
+                                    <span class="truncate" x-text="name"></span>
+                                </li>
+                            </template>
+                        </ul>
+                        <p x-show="moreOf(list)" class="mt-2 pl-[1.625rem] text-xs font-semibold text-gray-500 dark:text-slate-400"
+                           x-text="@js(__('messages.list_more')).replace(':count', moreOf(list))"></p>
+                        <p x-show="!list.preview.length" class="text-sm text-gray-500 dark:text-slate-400" x-text="itemsLabel(list)"></p>
                     </div>
 
                     {{-- A shopping list is never "complete": items come back
                          every week, so it carries a plain count. --}}
-                    <div class="text-xs font-semibold text-gray-500 dark:text-slate-400"
-                         x-text="itemsLabel(list)"></div>
-                    <div x-show="hasFamily && list.is_shared" class="flex items-center gap-1 mt-1.5 text-xs text-gray-500 dark:text-slate-400">
-                        <span class="material-icons-round text-sm">group</span>
-                        <span class="truncate" x-text="list.owned ? @js(__('messages.list_share')) : @js(__('messages.list_of')).replace(':name', list.owner_name)"></span>
+                    <div class="flex items-center justify-between gap-3 pt-3.5 border-t border-gray-100 dark:border-slate-700/60 text-xs text-gray-500 dark:text-slate-400">
+                        <span x-show="hasFamily" class="flex items-center gap-1.5 min-w-0">
+                            <span class="material-icons-round text-base" x-text="list.is_shared ? 'group' : 'lock'"></span>
+                            <span class="truncate" x-text="!list.is_shared ? @js(__('messages.list_private')) : (list.owned ? @js(__('messages.list_share')) : @js(__('messages.list_of')).replace(':name', list.owner_name))"></span>
+                        </span>
+                        <span x-show="pendingOf(list)" class="shrink-0 ml-auto px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-bold" x-text="itemsLabel(list)"></span>
                     </div>
                 </a>
 
-                {{-- Actions --}}
-                <div class="absolute bottom-3.5 right-3 flex gap-1 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition">
-                    <button @click.prevent.stop="openEdit(list)" class="w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-900/70 backdrop-blur text-gray-400 hover:text-amber-700 flex items-center justify-center shadow-sm transition">
-                        <span class="material-icons-round text-base">edit</span>
+                {{-- Always there on a touch screen, which has no hover. --}}
+                <div class="absolute top-5 right-3 h-11 flex items-center lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition">
+                    <button type="button" @click="openEdit(list)" title="{{ __('messages.edit') }}" aria-label="{{ __('messages.edit') }}"
+                            class="w-9 h-10 rounded-lg text-gray-400 hover:text-amber-600 flex items-center justify-center transition">
+                        <span class="material-icons-round text-lg">edit</span>
                     </button>
-                    <button x-show="list.owned" @click.prevent.stop="deleteList(list.id)" class="w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-900/70 backdrop-blur text-gray-400 hover:text-red-500 flex items-center justify-center shadow-sm transition">
-                        <span class="material-icons-round text-base">delete</span>
+                    <button type="button" x-show="list.owned" @click="deleteList(list.id)" title="{{ __('messages.delete') }}" aria-label="{{ __('messages.delete') }}"
+                            class="w-9 h-10 rounded-lg text-gray-400 hover:text-red-500 flex items-center justify-center transition">
+                        <span class="material-icons-round text-lg">delete</span>
                     </button>
                 </div>
             </x-card>

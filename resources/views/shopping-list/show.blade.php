@@ -18,6 +18,7 @@
         'memory' => $memory,
         'aisles' => \App\Support\Aisles::options(),
         'units' => \App\Support\Units::options(),
+        'barcodeSkips' => $barcodeSkips,
         'currency' => auth()->user()->currency_code ?: 'EUR',
         'text' => [
             'alreadyThere' => __('messages.list_already_there'),
@@ -33,6 +34,7 @@
             'nameBarcode' => __('messages.list_name_barcode'),
             'placeholder' => __('messages.list_quick_ph'),
             'missing' => __('messages.list_missing_title'),
+            'barcodeSkipped' => __('messages.list_skipped'),
         ],
     ];
     $card = 'bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 rounded-[24px]';
@@ -143,7 +145,6 @@
                             <button type="button" @click="addSuggestion(p)" @mouseenter="suggestionIndex = i"
                                     class="w-full flex items-center gap-3 px-3 py-2 text-left transition"
                                     :class="suggestionIndex === i && 'bg-amber-50 dark:bg-amber-500/10'">
-                                <x-product-tile of="p" size="w-10 h-10 rounded-xl text-xl" />
                                 <span class="min-w-0 flex-1">
                                     <span class="block text-sm font-semibold text-gray-900 dark:text-white truncate" x-text="p.name"></span>
                                     <span class="block text-xs text-gray-500 dark:text-slate-400 truncate"
@@ -156,18 +157,21 @@
                 </form>
                 <p class="hidden sm:block px-2 pt-2 text-xs text-gray-500 dark:text-slate-400">{{ __('messages.list_quick_hint') }}</p>
 
-                {{-- One-tap picks; the full panel stands beside on wide screens. --}}
-                <div class="lg:hidden flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-3 -mx-3 px-3">
-                    <button type="button" @click="panelOpen = true"
-                            class="shrink-0 h-10 px-3.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 text-sm font-semibold inline-flex items-center gap-1.5">
-                        <span class="material-icons-round text-lg">apps</span>{{ __('messages.list_choose_more') }}
+                {{-- The full panel stands beside on wide screens; here it opens as a sheet. --}}
+                <div class="lg:hidden pt-3">
+                    <button type="button" @click="panelOpen = true" aria-haspopup="dialog"
+                            class="w-full h-12 px-4 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-400 text-sm font-bold flex items-center gap-2.5 active:scale-[.98] transition">
+                        <span class="material-icons-round text-xl">bolt</span>{{ __('messages.list_quick_title') }}
+                        <span class="material-icons-round text-xl ml-auto">expand_less</span>
                     </button>
-                    <template x-for="c in chips" :key="c.key">
-                        <button type="button" @click="choose(c)"
-                                class="shrink-0 h-10 pl-2.5 pr-3.5 rounded-full border border-gray-200 dark:border-slate-700 text-sm font-medium text-gray-700 dark:text-slate-200 inline-flex items-center gap-1.5 active:scale-95 transition">
-                            <span x-text="c.emoji" aria-hidden="true"></span><span class="max-w-[9rem] truncate" x-text="c.name"></span>
-                        </button>
-                    </template>
+                    <div x-show="chips.length" class="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-2.5 -mx-3 px-3">
+                        <template x-for="c in chips" :key="c.key">
+                            <button type="button" @click="choose(c)"
+                                    class="shrink-0 h-10 pl-2.5 pr-3.5 rounded-full border border-gray-200 dark:border-slate-700 text-sm font-medium text-gray-700 dark:text-slate-200 inline-flex items-center gap-1 active:scale-95 transition">
+                                <span class="material-icons-round text-lg text-gray-400 dark:text-slate-500" aria-hidden="true">add</span><span class="max-w-[9rem] truncate" x-text="c.name"></span>
+                            </button>
+                        </template>
+                    </div>
                 </div>
             </div>
 
@@ -291,17 +295,16 @@
                 <div class="overflow-y-auto overscroll-contain p-2 mt-1 max-lg:pb-[calc(1rem+env(safe-area-inset-bottom))]">
                     <template x-for="section in choices" :key="section.key">
                     <div>
-                    <h3 x-show="section.title" x-text="section.title" class="px-2 pt-2 pb-1 text-xs font-bold text-amber-700 dark:text-amber-400"></h3>
+                    <h3 x-show="section.title" x-text="section.title" class="px-3 pt-2 pb-1 text-xs font-bold text-amber-700 dark:text-amber-400"></h3>
                     <template x-for="c in section.items" :key="c.key">
                         <div class="flex items-center rounded-xl hover:bg-gray-50 dark:hover:bg-slate-700/40 transition">
-                            <button type="button" @click="choose(c)" class="flex-1 min-w-0 flex items-center gap-3 px-2 py-1.5 text-left" :aria-pressed="!!pendingFor(c)">
-                                <x-product-tile of="c" size="w-10 h-10 rounded-xl text-xl" />
+                            <button type="button" @click="choose(c)" class="flex-1 min-w-0 flex items-center gap-3 px-3 py-2 min-h-11 text-left" :aria-pressed="!!pendingFor(c)">
                                 <span class="min-w-0 flex-1">
                                     <span class="block text-sm font-semibold truncate" :class="pendingFor(c) ? 'text-amber-700 dark:text-amber-400' : 'text-gray-800 dark:text-slate-100'" x-text="c.name"></span>
                                     <span class="block text-xs text-gray-500 dark:text-slate-400 truncate" x-show="c.brand || c.price"
                                           x-text="[c.brand, c.price ? money(c.price) : null].filter(Boolean).join(' · ')"></span>
                                 </span>
-                                <span x-show="!pendingFor(c)" class="material-icons-round text-gray-300 dark:text-slate-600">add_circle</span>
+                                <span x-show="!pendingFor(c)" class="material-icons-round -mr-1 text-gray-300 dark:text-slate-600">add_circle</span>
                             </button>
                             <button type="button" x-show="pendingFor(c)" @click="remove(pendingFor(c))" aria-label="{{ __('messages.delete') }}"
                                     class="shrink-0 w-10 h-10 flex items-center justify-center text-amber-500 hover:text-red-500 transition group/x">
@@ -321,17 +324,22 @@
     </div>
 
     {{-- ── Scan what is missing, all in one go ────────────────────────── --}}
-    <button type="button" x-show="missing.length" x-cloak @click="missingOpen = true"
-            class="{{ $card }} mt-5 w-full p-4 flex items-center gap-4 text-left hover:border-amber-500 transition">
-        <span class="w-11 h-11 shrink-0 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-            <span class="material-icons-round">qr_code_scanner</span>
-        </span>
-        <span class="flex-1 min-w-0">
-            <span class="block text-sm font-bold text-gray-900 dark:text-white" x-text="text.missing.replace(':count', missing.length)"></span>
-            <span class="block text-xs text-gray-500 dark:text-slate-400">{{ __('messages.list_missing_hint') }}</span>
-        </span>
-        <span class="shrink-0 text-sm font-semibold text-amber-700 dark:text-amber-400">{{ __('messages.list_missing_start') }}</span>
-    </button>
+    <div x-show="missing.length" x-cloak class="{{ $card }} mt-5 flex items-center pr-2 hover:border-amber-500 transition">
+        <button type="button" @click="missingOpen = true" class="flex-1 min-w-0 p-4 pr-2 flex items-center gap-4 text-left">
+            <span class="w-11 h-11 shrink-0 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <span class="material-icons-round">qr_code_scanner</span>
+            </span>
+            <span class="flex-1 min-w-0">
+                <span class="block text-sm font-bold text-gray-900 dark:text-white" x-text="text.missing.replace(':count', missing.length)"></span>
+                <span class="block text-xs text-gray-500 dark:text-slate-400">{{ __('messages.list_missing_hint') }}</span>
+            </span>
+            <span class="shrink-0 text-sm font-semibold text-amber-700 dark:text-amber-400">{{ __('messages.list_missing_start') }}</span>
+        </button>
+        <button type="button" @click="skipBarcodes(missing)" title="{{ __('messages.list_skip_all') }}" aria-label="{{ __('messages.list_skip_all') }}"
+                class="shrink-0 w-11 h-11 rounded-xl text-gray-400 hover:text-red-500 flex items-center justify-center transition">
+            <span class="material-icons-round text-xl">close</span>
+        </button>
+    </div>
 
     <div x-show="missingOpen" x-cloak class="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4" x-transition.opacity
          role="dialog" aria-modal="true" aria-label="{{ __('messages.barcode_scan') }}" @keydown.escape.window="missingOpen = false">
@@ -349,11 +357,17 @@
             <div class="overflow-y-auto px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                 <p x-show="!missing.length" class="text-center py-10 text-sm text-gray-500 dark:text-slate-400"><span class="block text-4xl mb-2" aria-hidden="true">✅</span>{{ __('messages.list_missing_done') }}</p>
                 <template x-for="item in missing" :key="item.id">
-                    <button type="button" @click="hasCamera ? scan(item) : (missingOpen = false, edit(item))"
-                            class="w-full flex items-center gap-3 p-2 rounded-xl text-left hover:bg-gray-50 dark:hover:bg-slate-700/40 transition">
-                        <span class="flex-1 min-w-0 truncate font-semibold text-sm text-gray-900 dark:text-white" x-text="item.name"></span>
-                        <span class="material-icons-round text-amber-600 dark:text-amber-400">qr_code_scanner</span>
-                    </button>
+                    <div class="flex items-center rounded-xl hover:bg-gray-50 dark:hover:bg-slate-700/40 transition">
+                        <button type="button" @click="hasCamera ? scan(item) : (missingOpen = false, edit(item))"
+                                class="flex-1 min-w-0 min-h-11 flex items-center gap-3 px-2 text-left">
+                            <span class="flex-1 min-w-0 truncate font-semibold text-sm text-gray-900 dark:text-white" x-text="item.name"></span>
+                            <span class="material-icons-round text-amber-600 dark:text-amber-400">qr_code_scanner</span>
+                        </button>
+                        <button type="button" @click="skipBarcodes([item])" title="{{ __('messages.list_skip_one') }}" :aria-label="@js(__('messages.list_skip_one')) + ': ' + item.name"
+                                class="shrink-0 w-11 h-11 text-gray-400 hover:text-red-500 flex items-center justify-center transition">
+                            <span class="material-icons-round text-xl">close</span>
+                        </button>
+                    </div>
                 </template>
             </div>
         </div>
@@ -369,7 +383,9 @@
                          inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[28px] border-t
                          sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[420px] sm:max-h-none sm:rounded-none sm:border-t-0 sm:border-l">
                 <div class="flex items-center gap-4 p-5 pb-4">
-                    <x-product-tile of="editing" size="w-16 h-16 rounded-[20px] text-4xl" />
+                    <template x-if="editing.image">
+                        <img :src="editing.image" alt="" @@error="editing.image = null" class="w-16 h-16 shrink-0 rounded-[20px] object-contain bg-white">
+                    </template>
                     <input type="text" x-model="form.name" required maxlength="255" aria-label="{{ __('messages.product_name') }}"
                            class="flex-1 min-w-0 bg-transparent text-xl font-extrabold text-gray-900 dark:text-white border-0 border-b-2 border-transparent focus:border-amber-500 outline-none py-1">
                     <button type="button" @click="editing = null" aria-label="{{ __('messages.close') }}" class="shrink-0 w-10 h-10 -mr-2 text-gray-400 flex items-center justify-center">
@@ -475,7 +491,10 @@
     <x-barcode-scanner :button="false" />
 
     <div x-show="toast" x-cloak x-transition role="status"
-         class="fixed bottom-[calc(7rem+env(safe-area-inset-bottom))] lg:bottom-8 left-1/2 -translate-x-1/2 z-[70] w-max max-w-[90vw] px-5 py-3 rounded-2xl shadow-xl text-white text-sm font-medium text-center"
-         :class="toast?.isError ? 'bg-red-600' : 'bg-gray-900 dark:bg-slate-600'" x-text="toast?.msg"></div>
+         class="fixed bottom-[calc(7rem+env(safe-area-inset-bottom))] lg:bottom-8 left-1/2 -translate-x-1/2 z-[70] w-max max-w-[90vw] px-5 py-3 rounded-2xl shadow-xl text-white text-sm font-medium flex items-center gap-4"
+         :class="toast?.isError ? 'bg-red-600' : 'bg-gray-900 dark:bg-slate-600'">
+        <span class="flex-1 text-center" x-text="toast?.msg"></span>
+        <button type="button" x-show="!!toast?.undo" @click="toast.undo()" class="shrink-0 -my-2 py-2 font-bold text-amber-400">{{ __('messages.undo') }}</button>
+    </div>
 </div>
 @endsection

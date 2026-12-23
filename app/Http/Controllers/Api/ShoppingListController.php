@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\BarcodeSkip;
 use App\Models\ShoppingList;
 use App\Models\ShoppingListItem;
 use App\Services\NutritionApiService;
@@ -43,15 +44,15 @@ class ShoppingListController extends Controller
                 'items as checked_items_count' => fn ($q) => $q->where('checked', true),
             ])
             ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%' . $request->search . '%'))
-            // The first few things still to buy, drawn on the list's card.
-            ->with(['items' => fn ($q) => $q->where('checked', false)->latest()->limit(6)->with('product')])
+            // The first few things still to buy, written on the list's card.
+            ->with(['items' => fn ($q) => $q->where('checked', false)->latest()->limit(4)])
             ->orderBy('created_at', 'desc')
             ->paginate(20)
             ->through(fn (ShoppingList $list) => [
                 ...collect($list->toArray())->except(['user', 'items'])->all(),
                 'owned' => $list->isOwnedBy($user),
                 'owner_name' => $list->user?->name,
-                'preview' => $list->items->map(fn ($i) => Aisles::describe($i->name, $i->product?->aisle, $i->product?->name)['emoji'])->unique()->values(),
+                'preview' => $list->items->pluck('name'),
             ]);
 
         return response()->json($lists);
@@ -72,7 +73,7 @@ class ShoppingListController extends Controller
         return response()->json($list, 201);
     }
 
-    public function show(ShoppingList $list): JsonResponse
+    public function show(Request $request, ShoppingList $list): JsonResponse
     {
         $this->authorize('view', $list);
 
@@ -81,6 +82,7 @@ class ShoppingListController extends Controller
         return response()->json([
             ...$list->toArray(),
             'items' => $list->items->map->present()->all(),
+            'barcode_skips' => BarcodeSkip::keysFor($request->user()),
         ]);
     }
 
@@ -230,6 +232,29 @@ class ShoppingListController extends Controller
         $this->catalog->detachBarcode($item, $request->user());
 
         return response()->json(['item' => $item->present()]);
+    }
+
+    /** Stop (or start again) asking for the barcode of these lines. */
+    public function skipBarcodes(Request $request, ShoppingList $list): JsonResponse
+    {
+        $this->authorize('update', $list);
+
+        $data = $request->validate([
+            'items' => 'required|array|max:500',
+            'items.*' => 'string',
+            'skip' => 'required|boolean',
+        ]);
+        $user = $request->user();
+        $keys = $list->items()->whereIn('id', $data['items'])->get()
+            ->map(fn (ShoppingListItem $i) => Product::nameKey($i->name))->unique();
+
+        if ($data['skip']) {
+            $keys->each(fn ($key) => BarcodeSkip::firstOrCreate(['user_id' => $user->id, 'name_key' => $key]));
+        } else {
+            BarcodeSkip::whereIn('user_id', $user->householdIds())->whereIn('name_key', $keys)->delete();
+        }
+
+        return response()->json(['barcode_skips' => BarcodeSkip::keysFor($user)]);
     }
 
     /** Take everything already bought off the list. The purchases stay. */

@@ -16,6 +16,7 @@ window.shoppingListApp = function (config) {
         aisles: config.aisles,
         units: config.units,
         text: config.text,
+        barcodeSkips: config.barcodeSkips, // names not to ask a barcode for
 
         entry: '',
         pendingBarcode: null, // scanned, unknown, waiting for a name
@@ -93,7 +94,7 @@ window.shoppingListApp = function (config) {
             this.refreshing = true;
             const before = this.changes;
             try {
-                const { items, is_shared } = await this.request('GET');
+                const { items, is_shared, barcode_skips } = await this.request('GET');
                 if (before !== this.changes) return;
 
                 const had = new Map(this.items.map((i) => [i.id, i]));
@@ -102,6 +103,7 @@ window.shoppingListApp = function (config) {
                     i.fresh = !i.checked && (!old || old.checked);
                 });
                 this.items = items;
+                this.barcodeSkips = barcode_skips;
                 this.list.is_shared = is_shared;
                 setTimeout(() => this.items.forEach((i) => { i.fresh = false; }), 2500);
             } catch (e) {
@@ -124,10 +126,11 @@ window.shoppingListApp = function (config) {
             return this.items[i === -1 ? this.items.length - 1 : i];
         },
 
-        flash(msg, isError = false) {
+        /** `undo` puts a button on the message, and leaves it up for longer. */
+        flash(msg, isError = false, undo = null) {
             clearTimeout(this.toastTimer);
-            this.toast = { msg, isError };
-            this.toastTimer = setTimeout(() => { this.toast = null; }, 2800);
+            this.toast = { msg, isError, undo };
+            this.toastTimer = setTimeout(() => { this.toast = null; }, undo ? 7000 : 2800);
         },
 
         // ── What is on the list ────────────────────────────────────────────
@@ -160,7 +163,9 @@ window.shoppingListApp = function (config) {
                 .reduce((sum, i) => sum + i.price * i.quantity, 0);
         },
         /** Loose fruit and vegetables have no barcode worth asking for. */
-        lacksBarcode(item) { return !item.has_barcode && item.aisle !== 'produce'; },
+        lacksBarcode(item) {
+            return !item.has_barcode && item.aisle !== 'produce' && !this.barcodeSkips.includes(item.key);
+        },
         get missing() {
             return this.items.filter((i) => this.lacksBarcode(i) && (!i.checked || i.in_round));
         },
@@ -435,6 +440,22 @@ window.shoppingListApp = function (config) {
                 this.flash(e.status === 422 && e.message ? e.message : this.text.failed, true);
             }
             this.linking = false;
+        },
+        /** Not worth a barcode: don't ask for these again, on any list. */
+        async skipBarcodes(items, skip = true) {
+            const before = this.barcodeSkips;
+            const keys = items.map((i) => i.key);
+            this.barcodeSkips = skip ? [...before, ...keys] : before.filter((k) => !keys.includes(k));
+            if (!this.missing.length) this.missingOpen = false;
+            this.toast = null;
+            try {
+                const { barcode_skips } = await this.request('PUT', '/barcode-skips', { items: items.map((i) => i.id), skip });
+                this.barcodeSkips = barcode_skips;
+                if (skip) this.flash(this.text.barcodeSkipped, false, () => this.skipBarcodes(items, false));
+            } catch {
+                this.barcodeSkips = before;
+                this.flash(this.text.failed, true);
+            }
         },
         async unlink(item) {
             this.linking = true;

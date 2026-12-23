@@ -1049,7 +1049,6 @@ return [
     'list_all_done' => 'All done!',
     'list_empty_title' => 'This list is empty',
     'list_empty_hint' => 'Type something above or pick from what you usually buy.',
-    'list_choose_more' => 'All',
     'list_details' => 'Details',
     'list_price_each' => 'Price per unit',
     'list_total' => 'Total',
@@ -1075,4 +1074,9 @@ return [
     'list_share' => 'Shared with the family',
     'list_of' => 'List by :name',
     'list_gone' => 'This list is no longer available.',
+    'list_more' => '+:count more',
+    'list_private' => 'Only me',
+    'list_skip_all' => 'Ignore all of these',
+    'list_skip_one' => 'No barcode needed',
+    'list_skipped' => 'Barcode won’t be asked for again',
 ];

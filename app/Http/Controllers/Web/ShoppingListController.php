@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\BarcodeSkip;
 use App\Models\ShoppingList;
 use App\Models\User;
 use App\Services\ShoppingMemory;
@@ -36,7 +37,9 @@ class ShoppingListController extends Controller
         // Everyone whose name may appear on a line.
         $people = User::whereIn('id', [...$me->householdIds(), $list->user_id])->pluck('name', 'id');
 
-        return view('shopping-list.show', compact('me', 'people', 'list', 'lists', 'items', 'memory'));
+        $barcodeSkips = BarcodeSkip::keysFor($me);
+
+        return view('shopping-list.show', compact('barcodeSkips', 'me', 'people', 'list', 'lists', 'items', 'memory'));
     }
 
     /**

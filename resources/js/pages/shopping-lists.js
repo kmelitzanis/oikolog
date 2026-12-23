@@ -40,12 +40,16 @@ window.shoppingListsApp = function (labels = {}) {
          * than a completion percentage.
          */
         itemsLabel(list) {
-            const total = list.items_count || 0;
-            const pending = total - (list.checked_items_count || 0);
+            const pending = this.pendingOf(list);
 
-            if (!total) return this.emptyLabel;
+            if (!list.items_count) return this.emptyLabel;
             return pending > 0 ? `${pending} ${this.pendingLabel}` : this.nothingLabel;
         },
+
+        pendingOf(list) { return (list.items_count || 0) - (list.checked_items_count || 0); },
+        /** Four lines fit: the fourth gives way to "and n more" when needed. */
+        previewOf(list) { return list.preview.slice(0, this.pendingOf(list) > 4 ? 3 : 4); },
+        moreOf(list) { return this.pendingOf(list) - this.previewOf(list).length; },
 
         openCreate() {
             this.editingList = null;

@@ -1049,7 +1049,6 @@ return [
     'list_all_done' => 'Τα πήρες όλα!',
     'list_empty_title' => 'Η λίστα είναι άδεια',
     'list_empty_hint' => 'Γράψε κάτι πάνω ή διάλεξε από όσα αγοράζεις συνήθως.',
-    'list_choose_more' => 'Όλα',
     'list_details' => 'Λεπτομέρειες',
     'list_price_each' => 'Τιμή ανά μονάδα',
     'list_total' => 'Σύνολο',
@@ -1075,4 +1074,9 @@ return [
     'list_share' => 'Κοινή με την οικογένεια',
     'list_of' => 'Λίστα από :name',
     'list_gone' => 'Η λίστα δεν είναι πλέον διαθέσιμη.',
+    'list_more' => '+:count ακόμα',
+    'list_private' => 'Μόνο για μένα',
+    'list_skip_all' => 'Αγνόησε όλα αυτά',
+    'list_skip_one' => 'Χωρίς barcode',
+    'list_skipped' => 'Δεν θα ξαναζητηθεί barcode',
 ];
