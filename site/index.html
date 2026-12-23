@@ -364,6 +364,27 @@
         .note { font-size: .86rem; color: var(--muted); margin-top: 18px; }
         .note a { color: var(--amber); font-weight: 600; }
 
+        /* ── More projects ─────────────────────────────────── */
+        .projects { display: grid; gap: 20px; }
+        .project { display: grid; grid-template-columns: 1fr 1.25fr; gap: 36px; align-items: center; padding: 34px;
+                   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); position: relative; overflow: hidden; }
+        .project::before { content: ''; position: absolute; width: 420px; height: 420px; left: -160px; bottom: -220px; border-radius: 50%;
+                           background: radial-gradient(circle, var(--accent-soft, rgba(59,130,246,.22)), transparent 65%); pointer-events: none; }
+        .project > * { position: relative; min-width: 0; }
+        .project-head { display: flex; align-items: center; gap: 14px; }
+        .project-head img { width: 56px; height: 56px; border-radius: 15px; box-shadow: 0 10px 26px rgba(0,0,0,.35); }
+        .project-head h3 { margin: 0; font-size: 1.45rem; letter-spacing: -.01em; }
+        .project-head span { color: var(--muted); font-size: .85rem; }
+        .project p { color: var(--ink-2); margin: 18px 0 0; }
+        .project .checks { margin-top: 18px; gap: 11px; }
+        .project .checks .mi { color: var(--accent, #3b82f6); }
+        .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+        .tags span { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink-2); font-size: .76rem; font-weight: 600; }
+        .project .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; justify-content: flex-start; padding: 0; }
+        .project-shot { border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #111;
+                        transition: transform .6s var(--ease); }
+        .project:hover .project-shot { transform: translateY(-6px) rotate(-.4deg); }
+
         /* ── Closing band + footer ─────────────────────────── */
         .band { border-radius: 32px; padding: 64px 40px; text-align: center; position: relative; overflow: hidden;
                 background: linear-gradient(135deg, #0f172a, #1e293b); color: #f8fafc; border: 1px solid rgba(245,158,11,.25); }
@@ -392,7 +413,8 @@
             .tabs { grid-template-columns: repeat(5, minmax(150px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
             .tab-body { display: none; }
             .grid { grid-template-columns: repeat(2, 1fr); }
-            .split, .mobile { grid-template-columns: 1fr; }
+            .split, .mobile, .project { grid-template-columns: 1fr; }
+            .project { align-items: start; }
             .phones { height: 560px; max-width: 520px; }
             .float-chip { display: none; }
         }
@@ -412,6 +434,7 @@
             .phones .phone { width: 210px; }
             .phones .back { left: 36%; }
             .band { padding: 44px 22px; }
+            .project { padding: 24px 20px; gap: 26px; }
             footer .links { margin-left: 0; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -778,6 +801,45 @@ docker compose exec app php artisan make:user --admin</div>
     </div>
 </section>
 
+<!-- Other things I have built. Each project is one .project card. -->
+<section id="projects" style="padding-top:20px">
+    <div class="wrap">
+        <div class="sec-head reveal">
+            <div class="kicker">More projects</div>
+            <h2>Other things I have built.</h2>
+            <p>Open source as well, and free to use.</p>
+        </div>
+        <div class="projects">
+            <article class="project reveal" style="--accent:#3b82f6;--accent-soft:rgba(59,130,246,.24)">
+                <div>
+                    <div class="project-head">
+                        <img src="projects/audiskope-icon.png" alt="" width="56" height="56" loading="lazy">
+                        <div>
+                            <h3>Audiskope</h3>
+                            <span>Desktop app · macOS, Windows, Linux</span>
+                        </div>
+                    </div>
+                    <p>A minimal spectrogram analyzer for inspecting and comparing audio files. Open a track and see what is really inside it, frequency by frequency.</p>
+                    <ul class="checks">
+                        <li><span class="mi">graphic_eq</span><span>Spectrograms with FFT sizes from 512 to 8192 and three palettes</span></li>
+                        <li><span class="mi">compare</span><span>A/B comparison of two files, with synchronized axes and a split view</span></li>
+                        <li><span class="mi">info</span><span>Codec, bitrate, bit depth, sample rate and channels at a glance</span></li>
+                        <li><span class="mi">lock</span><span>Decoded on your computer: your files never leave it and are never changed</span></li>
+                    </ul>
+                    <div class="tags"><span>Electron</span><span>TypeScript</span><span>FFmpeg</span><span>GPL-3.0</span></div>
+                    <div class="cta">
+                        <a class="btn btn-primary" href="https://kmelitzanis.github.io/audiskope/" target="_blank" rel="noopener"><span class="mi">language</span><span>Website</span></a>
+                        <a class="btn btn-ghost" href="https://github.com/kmelitzanis/audiskope" target="_blank" rel="noopener"><span class="mi">code</span><span>GitHub</span></a>
+                    </div>
+                </div>
+                <a class="project-shot" href="https://kmelitzanis.github.io/audiskope/" target="_blank" rel="noopener" aria-label="Audiskope website">
+                    <img src="projects/audiskope.webp" alt="Audiskope showing the spectrogram of a song" width="1440" height="973" loading="lazy">
+                </a>
+            </article>
+        </div>
+    </div>
+</section>
+
 <footer>
     <div class="wrap">
         <span class="logo" style="font-size:1.1rem">
@@ -795,6 +857,7 @@ docker compose exec app php artisan make:user --admin</div>
             <a href="https://github.com/kmelitzanis/oikolog" target="_blank" rel="noopener">GitHub</a>
             <a href="https://github.com/kmelitzanis/oikolog/blob/master/README.md" target="_blank" rel="noopener">Docs</a>
             <a href="https://github.com/kmelitzanis/oikolog/issues" target="_blank" rel="noopener">Report an issue</a>
+            <a href="#projects">More projects</a>
             <a class="bmc" href="https://buymeacoffee.com/kostasmel" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l-1.4 12.3A2 2 0 0 1 14.6 21H9.4a2 2 0 0 1-2-1.7L6 7Z" fill="#fff" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.2 12.5h9.6l-.7 6.6a1 1 0 0 1-1 .9H8.9a1 1 0 0 1-1-.9l-.7-6.6Z" fill="#f59e0b" opacity=".9"/><path d="M5 5.2h14V7H5z" fill="#fff" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 3h8l1 2.2H7L8 3Z" fill="#fff" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/></svg>
                 <span>Buy me a coffee</span></a>
