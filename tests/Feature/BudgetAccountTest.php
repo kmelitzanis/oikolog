@@ -203,7 +203,7 @@ class BudgetAccountTest extends TestCase
 
         Carbon::setTestNow('2026-09-26 10:00');
         $this->actingAs($user)->get(route('accounts.show', $a))->assertOk()
-            ->assertSee('Left this cycle')->assertSee('1,200.00 unspent', false);
+            ->assertSee('Left this cycle')->assertSee("You have 1,200.00\u{00A0}€ left over", false);
         $this->actingAs($user)->get(route('income.index'))->assertOk()->assertSee('Household');
         $this->actingAs($user)->get(route('accounts.edit', $a))->assertOk();
     }

@@ -142,7 +142,7 @@ class MicrosoftMailboxTest extends TestCase
         ]);
         $this->fakeTokenEndpoint(['error' => 'invalid_grant'], 400);
 
-        $this->expectExceptionMessage('connect it again');
+        $this->expectExceptionMessage('Connect it again');
         app(MicrosoftMailAuth::class)->accessToken($mailbox);
     }
 
@@ -160,7 +160,7 @@ class MicrosoftMailboxTest extends TestCase
         $this->assertNull(Mailbox::firstWhere('user_id', $user->id));
     }
 
-    public function test_settings_shows_the_button_only_when_configured(): void
+    public function test_outlook_opens_the_sign_in_or_says_what_is_missing(): void
     {
         $user = User::factory()->create(['locale' => 'en']);
 
@@ -169,6 +169,7 @@ class MicrosoftMailboxTest extends TestCase
 
         config(['services.microsoft.client_id' => null]);
         $this->actingAs($user)->get(route('settings'))->assertOk()
-            ->assertDontSee(route('mailbox.microsoft.connect'), false);
+            ->assertDontSee(route('mailbox.microsoft.connect'), false)
+            ->assertSee(__('messages.mailbox_microsoft_setup'));
     }
 }

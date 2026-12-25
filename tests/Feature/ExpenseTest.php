@@ -121,7 +121,8 @@ class ExpenseTest extends TestCase
         $this->actingAs($user)->get(route('expenses.index'))
             ->assertOk()
             ->assertSee('Δώρο Κατερίνας')
-            ->assertDontSee('Παλιά αγορά');
+            // The "+" sheet offers the names used before, so the list is asked.
+            ->assertViewHas('expenses', fn ($rows) => $rows->pluck('name')->all() === ['Δώρο Κατερίνας']);
 
         $this->actingAs($user)->get(route('expenses.index', ['month' => now()->subMonthNoOverflow()->format('Y-m')]))
             ->assertOk()

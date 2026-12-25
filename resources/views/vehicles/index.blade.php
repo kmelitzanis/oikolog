@@ -1,118 +1,38 @@
 @extends('layouts.app')
 @section('title', __('messages.vehicles'))
 
-{{--
-    Vehicles list.
-
-    One card per vehicle, each carrying its own photo — the design's "slot per
-    vehicle" — with the single most pressing reminder surfaced on the card so
-    the page answers "is anything due?" without opening anything.
---}}
-
+{{-- One card per vehicle, with the single most pressing reminder on it, so the
+     page answers "is anything due?" without opening anything. --}}
 @section('content')
-    @php
-        $symbols = ['EUR'=>'€','USD'=>'$','GBP'=>'£','CHF'=>'Fr','CAD'=>'CA$','AUD'=>'A$','JPY'=>'¥'];
-        $code    = auth()->user()->currency_code ?? 'EUR';
-        $symbol  = $symbols[$code] ?? $code;
-    @endphp
-
-    <x-page-header :title="__('messages.vehicles')"
-                   :subtitle="trans_choice('messages.vehicles_count', $vehicles->count(), ['count' => $vehicles->count()])">
-        <x-btn :href="route('vehicles.create')" icon="add">{{ __('messages.add_vehicle') }}</x-btn>
-    </x-page-header>
+    @php $code = auth()->user()->currency_code ?? 'EUR'; @endphp
+    <x-page-header :title="__('messages.vehicles')"><x-slot:actions><x-btn :href="route('vehicles.create')" icon="add">{{ __('messages.add_vehicle') }}</x-btn></x-slot:actions></x-page-header>
 
     @if($vehicles->isEmpty())
-        <x-empty-state icon="directions_car"
-                       :title="__('messages.no_vehicles')"
-                       :text="__('messages.no_vehicles_hint')">
-            <x-btn :href="route('vehicles.create')" icon="add">{{ __('messages.add_vehicle') }}</x-btn>
-        </x-empty-state>
+        <x-card><x-empty-state icon="directions_car" :title="__('messages.no_vehicles')" :text="__('messages.no_vehicles_hint')"><x-btn :href="route('vehicles.create')" icon="add">{{ __('messages.add_vehicle') }}</x-btn></x-empty-state></x-card>
     @else
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start">
             @foreach($vehicles as $vehicle)
                 @php
                     $next = $vehicle->nextReminder();
-                    $tone = $next?->tone();
-                    [$toneRing, $toneText] = match ($tone) {
-                        'overdue' => ['border-red-500/40', 'text-red-600 dark:text-red-400'],
-                        'warn'    => ['border-orange-500/40', 'text-orange-600 dark:text-orange-400'],
-                        default   => ['border-gray-200 dark:border-slate-700', 'text-gray-500 dark:text-slate-400'],
-                    };
-                    $perKm = $vehicle->costPerKm();
+                    $late = $next?->tone() === 'overdue';
+                    $about = collect([$vehicle->fullModel() !== $vehicle->name ? $vehicle->fullModel() : null, $vehicle->year, $vehicle->variant])->filter()->join(', ');
                 @endphp
-
-                <a href="{{ route('vehicles.show', $vehicle) }}"
-                   class="block rounded-3xl border {{ $toneRing }} bg-white dark:bg-slate-800 overflow-hidden
-                          hover:shadow-lg transition {{ $vehicle->is_active ? '' : 'opacity-60' }}">
-
-                    {{-- The photo is the card. Without one the type icon fills
-                         the same space, so the grid keeps its rhythm either way. --}}
-                    <div class="relative h-36 bg-gray-100 dark:bg-slate-900 flex items-center justify-center">
-                        @if($vehicle->photoUrl())
-                            <img src="{{ $vehicle->photoUrl() }}" alt="{{ $vehicle->name }}"
-                                 class="w-full h-full object-cover">
-                        @else
-                            <span class="material-icons-round text-5xl text-gray-300 dark:text-slate-600">{{ $vehicle->icon() }}</span>
-                        @endif
-
-                        @if($vehicle->needsAttention())
-                            <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[0.66rem] font-bold uppercase tracking-wide
-                                         bg-white/95 dark:bg-slate-900/95 {{ $toneText }}">
-                                {{ __('messages.vehicle_needs_attention') }}
-                            </span>
-                        @endif
+                <a href="{{ route('vehicles.show', $vehicle) }}" class="block rounded-[30px] bg-white dark:bg-slate-800 p-5 {{ $vehicle->is_active ? '' : 'opacity-60' }}">
+                    @if($vehicle->photoUrl())<img src="{{ $vehicle->photoUrl() }}" alt="" class="w-full h-40 object-cover rounded-[20px] mb-4">@endif
+                    <div class="flex items-center gap-3">
+                        @unless($vehicle->photoUrl())<span class="shrink-0 w-[42px] h-[42px] rounded-full bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 flex items-center justify-center" aria-hidden="true"><span class="material-icons-round text-[20px]">{{ $vehicle->icon() }}</span></span>@endunless
+                        <div class="flex-1 min-w-0"><h2 class="text-xl font-medium tracking-[-0.03em] text-gray-900 dark:text-white truncate">{{ $vehicle->name }}</h2><p class="text-sm text-gray-500 dark:text-slate-400 truncate">{{ collect([$about, $vehicle->plate])->filter()->join(' · ') }}</p></div>
                     </div>
-
-                    <div class="p-4">
-                        <div class="flex items-baseline justify-between gap-2">
-                            <h2 class="font-bold text-gray-900 dark:text-white truncate">{{ $vehicle->name }}</h2>
-                            @if($vehicle->plate)
-                                <span class="shrink-0 text-[0.7rem] font-mono font-semibold px-1.5 py-0.5 rounded
-                                             bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300">{{ $vehicle->plate }}</span>
-                            @endif
-                        </div>
-                        <p class="text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">
-                            {{ $vehicle->fullModel() }}
-                            @if($vehicle->year) · {{ $vehicle->year }} @endif
-                            @if($vehicle->variant) · {{ $vehicle->variant }} @endif
-                        </p>
-
-                        <div class="flex items-end justify-between gap-3 mt-3">
-                            <div>
-                                <div class="text-lg font-extrabold text-gray-900 dark:text-white leading-none">
-                                    {{ number_format($vehicle->odometer_km, 0, ',', '.') }}
-                                    <span class="text-xs font-semibold text-gray-400">{{ __('messages.vehicle_odometer_short') }}</span>
-                                </div>
-                                @if(($kmPerYear = $vehicle->kmPerYear()) !== null)
-                                    <div class="text-[0.68rem] text-gray-400 dark:text-slate-500 mt-0.5">
-                                        {{ number_format($kmPerYear, 0, ',', '.') }} {{ __('messages.vehicle_km_per_year') }}
-                                    </div>
-                                @endif
-                            </div>
-                            <div class="text-right">
-                                <div class="text-sm font-bold text-gray-700 dark:text-slate-200">
-                                    {{ $symbol }}{{ number_format($vehicle->monthCost(), 2) }}
-                                </div>
-                                <div class="text-[0.68rem] text-gray-400 dark:text-slate-500">{{ __('messages.vehicle_per_month') }}</div>
-                            </div>
-                        </div>
-
-                        {{-- The one thing to know next, or silence when nothing
-                             is pending — an empty reassurance line is noise. --}}
-                        @if($next)
-                            <div class="mt-3 pt-3 border-t border-gray-100 dark:border-slate-700 flex items-center gap-2 text-xs {{ $toneText }}">
-                                <span class="material-icons-round text-sm">schedule</span>
-                                <span class="font-semibold truncate">{{ $next->label }}</span>
-                                <span class="ms-auto shrink-0 text-gray-400 dark:text-slate-500">
-                                    @if($next->due_date)
-                                        {{ $next->due_date->translatedFormat('j M Y') }}
-                                    @elseif($next->due_km !== null)
-                                        {{ number_format($next->due_km, 0, ',', '.') }} {{ __('messages.vehicle_odometer_short') }}
-                                    @endif
-                                </span>
-                            </div>
-                        @endif
+                    <div class="flex items-end justify-between gap-3 mt-4">
+                        <div class="text-[2rem] leading-none tracking-[-0.05em] tabular-nums text-gray-900 dark:text-white">{{ num($vehicle->odometer_km, 0) }} <span class="text-gray-500 dark:text-slate-400">{{ __('messages.vehicle_odometer_short') }}</span></div>
+                        <div class="text-right text-sm text-gray-500 dark:text-slate-400"><span class="block text-base font-medium tabular-nums text-gray-900 dark:text-white">{{ money($vehicle->monthCost(), $code) }}</span>{{ __('messages.vehicle_per_month') }}</div>
                     </div>
+                    @if($next)
+                        <div class="mt-4 rounded-[20px] px-3.5 py-2.5 flex items-center gap-2.5 text-[0.9375rem] {{ $late ? 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300' : 'bg-gray-100 dark:bg-slate-700 text-gray-900 dark:text-white' }}">
+                            <span class="material-icons-round text-xl" aria-hidden="true">notifications</span><span class="flex-1 min-w-0 font-medium truncate">{{ $next->label }}</span>
+                            <span class="shrink-0 text-sm">{{ $next->due_date ? $next->due_date->translatedFormat($next->due_date->isCurrentYear() ? 'j M' : 'j M Y') : ($next->due_km !== null ? num($next->due_km, 0) . ' ' . __('messages.vehicle_odometer_short') : '') }}</span>
+                        </div>
+                    @endif
                 </a>
             @endforeach
         </div>

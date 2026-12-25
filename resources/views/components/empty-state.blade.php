@@ -1,43 +1,35 @@
 {{--
-    Empty state. Two weights:
-      full  — gradient tile + copy + CTA, when the whole page is empty
-      quiet — muted tile, no CTA, for an empty section inside a populated page
+    Empty state: a tile, a line of copy and the way forward. `quiet` is the
+    smaller one, for an empty section inside a page that has other content.
 
-    &lt;x-empty-state emoji="🍳" :title="__('messages.no_recipes')" :text="__('messages.no_recipes_hint')">
-        &lt;x-btn :href="route('recipes.create')" icon="add">{{ __('messages.create_recipe') }}&lt;/x-btn>
-    &lt;/x-empty-state>
+    &lt;x-empty-state icon="restaurant_menu" :title="…" :text="…">&lt;x-btn>…&lt;/x-btn>&lt;/x-empty-state>
 --}}
 @props([
     'icon'  => null,
-    'emoji' => null,
     'title' => null,
     'text'  => null,
     'quiet' => false,
 ])
-<div {{ $attributes->class(['text-center', $quiet ? 'py-10' : 'py-16 px-6']) }}>
-    @if($emoji || $icon)
+<div {{ $attributes->class(['text-center', $quiet ? 'py-10' : 'py-12 px-4']) }}>
+    @if($icon)
         <div @class([
-            'mx-auto mb-4 flex items-center justify-center rounded-2xl',
-            'w-16 h-16 bg-linear-to-br from-amber-500 to-amber-400' => ! $quiet,
-            'w-14 h-14 bg-amber-50 dark:bg-amber-900/30' => $quiet,
+            'mx-auto mb-4 flex items-center justify-center rounded-full',
+            'w-16 h-16 bg-amber-500' => ! $quiet,
+            'w-14 h-14 bg-gray-100 dark:bg-slate-700' => $quiet,
         ])>
-            @if($emoji)
-                <span class="text-3xl">{{ $emoji }}</span>
-            @else
                 <span @class([
                     'material-icons-round text-3xl',
                     'text-slate-900' => ! $quiet,
-                    'text-amber-500' => $quiet,
+                    'text-gray-700 dark:text-slate-200' => $quiet,
                 ])>{{ $icon }}</span>
-            @endif
         </div>
     @endif
 
     @if($title)
-        <h3 class="text-lg font-bold text-gray-900 dark:text-white">{{ $title }}</h3>
+        <h3 class="text-xl font-medium tracking-[-0.03em] text-gray-900 dark:text-white">{{ $title }}</h3>
     @endif
     @if($text)
-        <p class="text-sm text-gray-400 dark:text-slate-500 mt-1.5 max-w-md mx-auto">{{ $text }}</p>
+        <p class="text-[0.9375rem] text-gray-500 dark:text-slate-400 mt-1.5 max-w-md mx-auto">{{ $text }}</p>
     @endif
 
     @if(trim($slot) !== '')

@@ -30,14 +30,20 @@ class BillsDefaultFilterTest extends TestCase
         ]);
     }
 
-    public function test_the_list_opens_on_this_month(): void
+    public function test_the_list_opens_on_everything_grouped(): void
     {
         $user = User::factory()->create(['currency_code' => 'EUR', 'locale' => 'en']);
         $this->bill($user, 'DueNow', now()->toDateString());
         $this->bill($user, 'DueLater', now()->addMonths(3)->toDateString());
 
         $this->actingAs($user)->get(route('bills.index'))->assertOk()
-            ->assertViewHas('status', 'this_month')
+            ->assertViewHas('status', 'all')
+            ->assertViewHas('groups', fn ($groups) => $groups['month']['bills']->pluck('name')->all() === ['DueNow']
+                && ! $groups['month']['folded']
+                && $groups['later']['bills']->pluck('name')->all() === ['DueLater']
+                && $groups['later']['folded']);
+
+        $this->actingAs($user)->get(route('bills.index', ['status' => 'this_month']))->assertOk()
             ->assertSee('DueNow')
             ->assertDontSee('DueLater');
     }

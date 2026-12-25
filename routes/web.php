@@ -33,6 +33,7 @@ Route::post('/two-factor-challenge', [TwoFactorController::class, 'verifyChallen
 
 Route::middleware('auth')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/search', App\Http\Controllers\Web\SearchController::class)->name('search');
     Route::get('/month', [DashboardController::class, 'month'])->name('dashboard.month');
     Route::get('/reports', [App\Http\Controllers\Web\ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/export', [App\Http\Controllers\Web\ReportController::class, 'export'])->name('reports.export');
@@ -172,16 +173,6 @@ Route::middleware('auth')->group(function () {
     // The API key SparkyFitness reads recipes with.
     Route::post('/settings/sparkyfitness', [\App\Http\Controllers\Web\SparkyFitnessController::class, 'store'])->name('settings.sparky.store');
     Route::delete('/settings/sparkyfitness', [\App\Http\Controllers\Web\SparkyFitnessController::class, 'destroy'])->name('settings.sparky.destroy');
-
-    // Web Push subscriptions — one row per browser that granted permission.
-    Route::controller(\App\Http\Controllers\Web\PushSubscriptionController::class)
-        ->prefix('push')
-        ->name('push.')
-        ->group(function () {
-            Route::get('/config', 'config')->name('config');
-            Route::post('/subscribe', 'store')->name('subscribe');
-            Route::delete('/subscribe', 'destroy')->name('unsubscribe');
-        });
 
     // 2FA setup
     Route::get('/two-factor-setup', [TwoFactorController::class, 'setup'])->name('2fa.setup');

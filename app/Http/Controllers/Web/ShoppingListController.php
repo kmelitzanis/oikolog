@@ -23,6 +23,9 @@ class ShoppingListController extends Controller
     {
         $this->authorize('view', $list);
 
+        // The tab bar opens the list used last.
+        session(['last_list' => $list->id]);
+
         $list->load('items.product');
 
         // The mockup puts a list picker beside the open list, so `show` needs

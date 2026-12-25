@@ -14,12 +14,13 @@ class SettingsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_mailbox_card_offers_gmail_and_no_raw_imap_fields(): void
+    public function test_the_mailbox_card_offers_every_provider(): void
     {
         $this->actingAs(User::factory()->create())
             ->get(route('settings'))
             ->assertOk()
-            ->assertSee(__('messages.mailbox_gmail_connect'))
+            ->assertSeeInOrder(array_values(Mailbox::PROVIDERS))
+            ->assertSee('placeholder="you@yahoo.com"', false)
             ->assertDontSee(__('messages.imap_host'))
             ->assertDontSee(__('messages.mailbox_needs_migration'));
     }
@@ -66,6 +67,83 @@ class SettingsTest extends TestCase
         $this->assertSame('imap.gmail.com', $mailbox->host);
         $this->assertSame(993, $mailbox->port);
         $this->assertSame('abcdefghijklmnop', $mailbox->password);
+    }
+
+    public function test_yahoo_connects_with_an_app_password(): void
+    {
+        $user = User::factory()->create();
+        $this->mock(\App\Services\InvoiceMailScanner::class)
+            ->shouldReceive('openFolder')->once()->andReturn(null);
+
+        $this->actingAs($user)->post(route('mailbox.update'), [
+            'provider' => 'yahoo', 'username' => 'me@yahoo.gr', 'password' => 'abcd efgh ijkl mnop',
+            // Only Exchange names its server.
+            'host' => 'elsewhere.example.com',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $mailbox = Mailbox::firstWhere('user_id', $user->id);
+        $this->assertSame('imap.mail.yahoo.com', $mailbox->host);
+        $this->assertSame('abcdefghijklmnop', $mailbox->password);
+        $this->assertSame('Yahoo', $mailbox->providerName());
+    }
+
+    private function exchangeAt(string $ip): void
+    {
+        $this->app->bind(\App\Services\SafeUrlFetcher::class, fn () => new class($ip) extends \App\Services\SafeUrlFetcher {
+            public function __construct(private string $ip)
+            {
+            }
+
+            protected function resolve(string $host): array
+            {
+                return [$this->ip];
+            }
+        });
+    }
+
+    public function test_exchange_connects_to_the_named_server(): void
+    {
+        $user = User::factory()->create();
+        $this->exchangeAt('93.184.216.34');
+        $this->mock(\App\Services\InvoiceMailScanner::class)
+            ->shouldReceive('openFolder')->once()->andReturn(null);
+
+        $this->actingAs($user)->post(route('mailbox.update'), [
+            'provider' => 'exchange', 'host' => 'Mail.Example.com', 'username' => 'OFFICE\\maria', 'password' => 'with a space',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $mailbox = Mailbox::firstWhere('user_id', $user->id);
+        $this->assertSame('mail.example.com', $mailbox->host);
+        $this->assertSame(993, $mailbox->port);
+        $this->assertSame('ssl', $mailbox->encryption);
+        $this->assertSame('OFFICE\\maria', $mailbox->username);
+        $this->assertSame('with a space', $mailbox->password);
+        $this->assertSame('exchange', $mailbox->provider());
+    }
+
+    public function test_exchange_refuses_a_server_inside_the_network(): void
+    {
+        $user = User::factory()->create();
+        $this->exchangeAt('192.168.1.20');
+        $this->mock(\App\Services\InvoiceMailScanner::class)->shouldNotReceive('openFolder');
+
+        foreach (['nas.example.com', 'localhost', 'mail.example.com/x', ''] as $host) {
+            $this->actingAs($user)->post(route('mailbox.update'), [
+                'provider' => 'exchange', 'host' => $host, 'username' => 'maria', 'password' => 'secret',
+            ])->assertSessionHasErrors('host');
+        }
+
+        $this->assertNull(Mailbox::firstWhere('user_id', $user->id));
+    }
+
+    public function test_a_refusal_is_explained_for_its_own_provider(): void
+    {
+        $explain = \App\Services\InvoiceMailScanner::explainError(...);
+
+        $this->assertSame(__('messages.mailbox_yahoo_app_password'), $explain('[AUTHENTICATIONFAILED] LOGIN Invalid credentials', 'yahoo'));
+        $this->assertSame(__('messages.mailbox_gmail_app_password'), $explain('[AUTHENTICATIONFAILED] Invalid credentials', 'gmail'));
+        $this->assertSame(__('messages.mailbox_exchange_rejected'), $explain('NO LOGIN failed.', 'exchange'));
+        $this->assertSame(__('messages.mailbox_basic_auth_disabled'), $explain('NO Basic authentication is disabled', 'exchange'));
     }
 
     public function test_a_rejected_gmail_password_is_not_saved(): void

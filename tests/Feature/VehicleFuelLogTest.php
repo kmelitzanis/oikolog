@@ -129,7 +129,7 @@ class VehicleFuelLogTest extends TestCase
         $this->actingAs($user)->get(route('vehicles.show', $vehicle))
             ->assertOk()
             ->assertSee(__('messages.vehicle_section_fuel'))
-            ->assertSee('6,0 L/100km')
-            ->assertSee(__('messages.vehicle_add_fuel'));
+            ->assertSee('6.0 L/100km')
+            ->assertSee(__('messages.fuel_short'));
     }
 }

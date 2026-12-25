@@ -16,23 +16,23 @@
 <div {{ $attributes->class(['min-w-0']) }}>
     @if($label)
         <label @if($name) for="{{ $name }}" @endif
-               class="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1.5">
+               class="block text-sm text-gray-500 dark:text-slate-400 mb-1.5 ml-1">
             {{ $label }}
-            @if($required)<span class="text-amber-500">*</span>@endif
-            @if($optional)<span class="text-gray-400 dark:text-slate-500 font-normal">({{ __('messages.optional') }})</span>@endif
+            @if($required)<span class="text-amber-700 dark:text-amber-400">*</span>@endif
+            @if($optional)<span class="">({{ __('messages.optional') }})</span>@endif
         </label>
     @endif
 
     {{ $slot }}
 
     @if($hint)
-        <p class="mt-1.5 text-xs text-gray-400 dark:text-slate-500">{{ $hint }}</p>
+        <p class="mt-1.5 ml-1 text-sm text-gray-500 dark:text-slate-400">{{ $hint }}</p>
     @endif
 
     @if($name)
         @error($name)
-            <p class="mt-1.5 text-xs text-red-500 flex items-center gap-1">
-                <span class="material-icons-round text-sm">error_outline</span>{{ $message }}
+            <p class="mt-1.5 ml-1 text-sm text-red-700 dark:text-red-300 flex items-center gap-1">
+                {{ $message }}
             </p>
         @enderror
     @endif

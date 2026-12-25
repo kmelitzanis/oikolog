@@ -293,7 +293,7 @@ class AccountLedgerTest extends TestCase
 
         $this->actingAs($user)->get(route('bills.show', $bill))
             ->assertOk()
-            ->assertSee(__('messages.paid_from', ['source' => 'Τρεχούμενος']))
+            ->assertSee(__('messages.toast_wallet', ['name' => 'Τρεχούμενος']))
             ->assertDontSee(__('messages.shared_with_family'));
     }
 }

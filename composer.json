@@ -10,7 +10,6 @@
         "laravel/framework": "^12.61.1",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.9",
-        "minishlink/web-push": "^11.0",
         "pragmarx/google2fa-laravel": "^3.0",
         "spatie/laravel-medialibrary": "^11.23.0",
         "spatie/laravel-permission": "^6.7",
@@ -31,7 +30,10 @@
             "App\\": "app/",
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/"
-        }
+        },
+        "files": [
+            "app/helpers.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

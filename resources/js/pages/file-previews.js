@@ -1,4 +1,4 @@
-// Generic file drop & preview handlers for avatar/logo/receipts
+// Generic file drop & preview handlers for receipts
 function bindFileDrop(options) {
     const {dropAreaId, inputId, previewId, dropTextId, multiple = false, previewType = 'single'} = options;
     const dropArea = document.getElementById(dropAreaId);
@@ -52,7 +52,7 @@ function bindFileDrop(options) {
             preview.innerHTML = '';
             Array.from(input.files).forEach(file => {
                 const wrapper = document.createElement('div');
-                wrapper.className = 'w-20 h-20 overflow-hidden rounded-lg border border-gray-100 dark:border-slate-600 flex items-center justify-center bg-white dark:bg-slate-700';
+                wrapper.className = 'w-20 h-20 overflow-hidden rounded-2xl flex items-center justify-center bg-white dark:bg-slate-700';
                 if (file.type.startsWith('image/')) {
                     const img = document.createElement('img');
                     img.className = 'w-full h-full object-cover';
@@ -76,22 +76,6 @@ function bindFileDrop(options) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    bindFileDrop({
-        dropAreaId: 'avatar-drop-area',
-        inputId: 'avatar-input',
-        previewId: 'avatar-preview',
-        dropTextId: 'avatar-drop-text',
-        multiple: false,
-        previewType: 'single'
-    });
-    bindFileDrop({
-        dropAreaId: 'logo-drop-area',
-        inputId: 'logo-input',
-        previewId: 'logo-preview',
-        dropTextId: 'logo-drop-text',
-        multiple: false,
-        previewType: 'single'
-    });
     bindFileDrop({
         dropAreaId: 'receipts-drop-area',
         inputId: 'receipts-input',

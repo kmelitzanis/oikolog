@@ -26,16 +26,8 @@
 
         // The picker labels each account with its live balance, so you can see
         // what you are about to spend against before you spend it.
-        $userAccounts = \App\Models\Account::forUser($authUser)
-            ->active()
-            ->orderBy('name')
-            ->get();
-
-        // What the picker starts on when the bill names no account of its own:
-        // the user's chosen default, and only then whichever sorts first.
-        $fallbackAccountId = $userAccounts->contains('id', $authUser->default_account_id)
-            ? $authUser->default_account_id
-            : optional($userAccounts->first())->id;
+        $userAccounts = \App\Support\PayDefaults::accounts();
+        $fallbackAccountId = \App\Support\PayDefaults::fallback()?->id;
     }
 @endphp
 
@@ -54,15 +46,21 @@
         paidAt: '{{ now()->toDateString() }}',
         paymentMode: 'full',
         remainingBalance: null,
+        due: '',
+        recent: [],
         submitting: false,
 
         currencySymbols: {'EUR':'€','USD':'$','GBP':'£','CHF':'Fr','CAD':'CA$','AUD':'A$','JPY':'¥'},
         get currencySymbol() { return this.currencySymbols[this.currency] ?? this.currency; },
 
         get displayAmount() {
-            if (this.remainingBalance !== null) return parseFloat(this.remainingBalance).toFixed(2);
-            if (!this.costVaries) return this.amount;
-            return this.customAmount || '—';
+            return formatAmount(this.remainingBalance ?? this.amount);
+        },
+        // The amount has to be typed: it varies, and nothing is part-paid yet.
+        get asks() { return this.costVaries && this.remainingBalance === null; },
+        get paying() {
+            if (this.paymentMode === 'partial') return parseAmount(this.partialAmount);
+            return this.asks ? parseAmount(this.customAmount) : (this.remainingBalance ?? this.amount);
         },
 
         openModal(data) {
@@ -71,7 +69,9 @@
             this.currency        = data.currency         ?? '';
             this.payRoute        = data.payRoute         ?? '';
             this.costVaries      = data.costVaries       ?? false;
-            this.customAmount    = data.lastPaidAmount   ?? '';
+            this.customAmount    = data.lastPaidAmount ? formatAmount(data.lastPaidAmount) : '';
+            this.due             = data.due              ?? '';
+            this.recent          = data.recent           ?? [];
             this.remainingBalance = data.remainingBalance ?? null;
             this.partialAmount   = '';
             this.paidByUserId    = @js(auth()->id());
@@ -90,202 +90,101 @@
             // way recorded the bill as paid twice.
             if (!this.payRoute || this.submitting) return;
 
-            if (this.costVaries && !this.remainingBalance && (!this.customAmount || parseFloat(this.customAmount) <= 0)) {
-                alert(@js(__('messages.enter_total_amount')));
+            const paying = Number(this.paying);
+            if (!(paying > 0)) {
+                toast(this.paymentMode === 'partial' ? @js(__('messages.enter_partial_amount')) : @js(__('messages.enter_total_amount')), { error: true });
                 return;
             }
             if (this.paymentMode === 'partial') {
-                if (!this.partialAmount || parseFloat(this.partialAmount) <= 0) {
-                    alert(@js(__('messages.enter_partial_amount')));
-                    return;
-                }
-                const max = this.remainingBalance !== null
-                    ? parseFloat(this.remainingBalance)
-                    : (this.costVaries ? parseFloat(this.customAmount) : parseFloat(this.amount));
-                if (parseFloat(this.partialAmount) > max) {
-                    alert(@js(__('messages.amount_exceeds_balance')).replace(':max', this.currency + ' ' + max.toFixed(2)));
+                const max = Number(this.remainingBalance ?? (this.asks ? parseAmount(this.customAmount) : this.amount));
+                if (max > 0 && paying > max) {
+                    toast(@js(__('messages.amount_exceeds_balance')).replace(':max', formatAmount(max) + ' ' + this.currencySymbol), { error: true });
                     return;
                 }
             }
 
             this.submitting = true;
             this.$refs.payForm.action = this.payRoute;
-            this.$refs.payForm.submit();
+            this.$refs.payForm.requestSubmit();
+            // Sent in place: the sheet closes when the page has the answer.
+            setTimeout(() => this.submitting = false, 1500);
         }
     }"
     @open-pay-modal.window="openModal($event.detail)"
+    @close-sheets.window="open = false"
     @keydown.escape.window="if (open && !submitting) open = false"
 >
-    {{-- Backdrop --}}
-    <div
-        x-show="open"
-        x-cloak
-        x-transition:enter="transition ease-out duration-150"
-        x-transition:enter-start="opacity-0"
-        x-transition:enter-end="opacity-100"
-        x-transition:leave="transition ease-in duration-100"
-        x-transition:leave-start="opacity-100"
-        x-transition:leave-end="opacity-0"
-        class="fixed inset-0 z-[60] bg-slate-950/[0.68] backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
-        @click.self="open = false"
-    >
-        {{-- Modal panel — the mockup's 460px / 24px-radius sheet. The app keeps
-             controls the mockup has no equivalent for (partial payments, payer,
-             income link); they follow the same visual language. --}}
-        <div
-            x-show="open" x-cloak
-            x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-            x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-            x-transition:leave="transition ease-in duration-150"
-            x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-            x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-            x-ref="panel" tabindex="-1" role="dialog" aria-modal="true" :aria-label="billName"
-            class="w-full max-w-[460px] max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-800 rounded-[24px] p-6 border border-gray-100 dark:border-slate-700 shadow-[0_30px_70px_rgba(2,6,23,0.6)] outline-none"
-        >
-            {{-- Header --}}
-            <div class="flex items-center gap-[13px] mb-5">
-                <div class="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center bg-emerald-500/[0.14] text-emerald-600 dark:text-emerald-400">
-                    <span class="material-icons-round text-xl">check_circle</span>
+    <div x-show="open" x-cloak :data-sheet-open="open ? '' : null" class="fixed inset-0 z-[70]">
+        <div x-show="open" x-transition.opacity.duration.200ms @click="submitting || (open = false)" class="absolute inset-0 bg-slate-950/60"></div>
+        <div x-show="open" x-ref="panel" tabindex="-1" role="dialog" aria-modal="true" :aria-label="billName"
+             x-transition:enter="transition ease-out duration-250" x-transition:enter-start="translate-y-full lg:translate-y-6 lg:opacity-0" x-transition:enter-end="translate-y-0 lg:opacity-100"
+             x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-y-0 lg:opacity-100" x-transition:leave-end="translate-y-full lg:translate-y-6 lg:opacity-0"
+             class="absolute inset-x-0 bottom-0 max-h-[calc(100dvh-2rem-env(safe-area-inset-top))] overflow-y-auto outline-none rounded-t-[34px] bg-white dark:bg-slate-900 px-4 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3.5
+                    lg:inset-x-auto lg:left-1/2 lg:-ml-[230px] lg:bottom-auto lg:top-[6vh] lg:w-[460px] lg:max-h-[88vh] lg:rounded-[30px] lg:p-5">
+            <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0 pl-1">
+                    <h2 class="text-[1.5625rem] leading-tight font-medium tracking-[-0.035em] text-gray-900 dark:text-white truncate" x-text="billName"></h2>
+                    <p x-show="due" class="text-sm text-gray-500 dark:text-slate-400 mt-0.5" x-text="@js(__('messages.due_on')).replace(':date', due)"></p>
                 </div>
-                <div class="flex-1 min-w-0">
-                    <div class="text-[1.05rem] font-bold text-gray-900 dark:text-white truncate" x-text="billName"></div>
-                    <div class="text-[0.76rem] text-gray-400 dark:text-slate-500 mt-px">{{ __('messages.mark_paid') }}</div>
-                </div>
-                <button type="button" @click="open = false" aria-label="{{ __('messages.cancel') }}"
-                        class="w-8 h-8 rounded-xl shrink-0 bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-300 flex items-center justify-center hover:bg-gray-200 dark:hover:bg-slate-600 transition">
-                    <span class="material-icons-round text-base">close</span>
-                </button>
+                <button type="button" @click="open = false" aria-label="{{ __('messages.close') }}" class="shrink-0 w-11 h-11 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-900 dark:text-white flex items-center justify-center"><span class="material-icons-round text-xl" aria-hidden="true">close</span></button>
             </div>
 
-            {{-- Amount — the mockup's inset panel. It's the editable field when
-                 the cost varies or a partial amount is being entered, and a
-                 read-only figure otherwise. --}}
-            <div class="bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-2xl p-4 mb-3">
-                <div class="text-[0.62rem] font-bold uppercase tracking-[0.09em] text-gray-400 dark:text-slate-500"
-                     x-text="paymentMode === 'partial'
-                        ? @js(__('messages.partial_amount_label'))
-                        : @js(__('messages.payment_amount_label'))"></div>
-                <div class="flex items-center gap-2 mt-1.5">
-                    <template x-if="paymentMode === 'partial'">
-                        <input type="number" step="0.01" min="0.01" x-model="partialAmount" placeholder="0.00"
-                               class="flex-1 min-w-0 bg-transparent border-0 outline-none p-0 text-[2rem] font-extrabold tracking-[-0.03em] text-gray-900 dark:text-white">
+            {{-- The figure: typed when it varies or only part is paid. --}}
+            <label class="block text-center py-1">
+                <span class="block text-sm text-gray-500 dark:text-slate-400" x-text="paymentMode === 'partial' ? @js(__('messages.how_much_paid')) : (asks ? @js(__('messages.how_much_came')) : (remainingBalance !== null ? @js(__('messages.left_of_it')) : @js(__('messages.how_much'))))"></span>
+                <span class="flex items-baseline justify-center gap-1.5">
+                    <input x-show="paymentMode === 'partial'" x-model="partialAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="{{ num(0) }}" aria-label="{{ __('messages.partial_amount_label') }}" class="field-sizing-content min-w-[2ch] max-w-[80%] bg-transparent border-0 outline-none text-center text-[3.25rem] leading-tight tracking-[-0.055em] tabular-nums text-gray-900 dark:text-white placeholder:text-gray-300 dark:placeholder:text-slate-600">
+                    <input x-show="paymentMode !== 'partial' && asks" x-ref="custom" x-model="customAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="{{ num(0) }}" aria-label="{{ __('messages.payment_amount_label') }}" class="field-sizing-content min-w-[2ch] max-w-[80%] bg-transparent border-0 outline-none text-center text-[3.25rem] leading-tight tracking-[-0.055em] tabular-nums text-gray-900 dark:text-white placeholder:text-gray-300 dark:placeholder:text-slate-600">
+                    <span x-show="paymentMode !== 'partial' && ! asks" class="text-[3.25rem] leading-tight tracking-[-0.055em] tabular-nums text-gray-900 dark:text-white" x-text="displayAmount"></span>
+                    <span class="text-[1.75rem] text-gray-400 dark:text-slate-400" x-text="currencySymbol"></span>
+                </span>
+            </label>
+
+            <div x-show="asks && recent.length">
+                <span class="block text-sm text-gray-500 dark:text-slate-400 ml-1.5 mb-2">{{ __('messages.last_times') }}</span>
+                <div class="grid grid-cols-3 gap-2">
+                    <template x-for="(r, i) in recent" :key="i">
+                        <button type="button" @click="customAmount = formatAmount(r.amount); paymentMode = 'full'" :aria-pressed="customAmount === formatAmount(r.amount)" class="h-14 rounded-[20px] flex flex-col items-center justify-center transition"
+                                :class="customAmount === formatAmount(r.amount) ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-gray-100 dark:bg-slate-800 text-gray-900 dark:text-white'">
+                            <span class="text-[0.9375rem] font-medium tabular-nums" x-text="formatAmount(r.amount) + ' ' + currencySymbol"></span><span class="text-[0.8125rem] opacity-80" x-text="r.month"></span></button>
                     </template>
-                    <template x-if="paymentMode !== 'partial' && costVaries && remainingBalance === null">
-                        <input type="number" step="0.01" min="0.01" x-model="customAmount" placeholder="0.00"
-                               class="flex-1 min-w-0 bg-transparent border-0 outline-none p-0 text-[2rem] font-extrabold tracking-[-0.03em] text-gray-900 dark:text-white">
-                    </template>
-                    <template x-if="paymentMode !== 'partial' && !(costVaries && remainingBalance === null)">
-                        <div class="flex-1 min-w-0 text-[2rem] font-extrabold tracking-[-0.03em] text-gray-900 dark:text-white truncate"
-                             x-text="displayAmount"></div>
-                    </template>
-                    <span class="text-[1.4rem] font-extrabold text-gray-400 dark:text-slate-600 shrink-0"
-                          x-text="currencySymbol"></span>
-                </div>
-                <template x-if="remainingBalance !== null">
-                    <div class="text-[0.72rem] font-semibold text-amber-600 dark:text-amber-400 mt-1.5">
-                        {{ __('messages.outstanding_balance') }}
-                    </div>
-                </template>
-            </div>
-
-            {{-- Date · from income --}}
-            <div class="grid grid-cols-2 gap-2.5 mb-3.5">
-                <div class="bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-2xl px-3.5 py-[11px]">
-                    <div class="text-[0.68rem] text-gray-400 dark:text-slate-500">{{ __('messages.date') }}</div>
-                    {{-- Defaults to today, but a payment remembered late has to
-                         be datable to when it actually happened — that date is
-                         what charges it to the right income period. --}}
-                    <input type="date" x-model="paidAt" x-effect="$el._flatpickr && $el._flatpickr.setDate(paidAt, false)" max="{{ now()->toDateString() }}"
-                           class="w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[0.84rem] font-semibold text-gray-700 dark:text-slate-200 [color-scheme:light] dark:[color-scheme:dark]">
-                </div>
-                <div class="bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-2xl px-3.5 py-[11px] min-w-0">
-                    <div class="text-[0.68rem] text-gray-400 dark:text-slate-500">{{ __('messages.from_account') }}</div>
-                    @if($userAccounts->count() > 0)
-                        {{-- Required: the money has to leave a real account, or
-                             the balances stop describing reality. --}}
-                        <select x-model="accountId" required
-                                class="w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[0.84rem] font-semibold text-gray-700 dark:text-slate-200">
-                            @foreach($userAccounts as $acc)
-                                @php
-                                    $accSymbol = ['EUR'=>'€','USD'=>'$','GBP'=>'£'][$acc->currency_code] ?? $acc->currency_code;
-                                @endphp
-                                <option value="{{ $acc->id }}">
-                                    {{ $acc->name }} · {{ $accSymbol }}{{ number_format($acc->available(), 2) }}
-                                </option>
-                            @endforeach
-                        </select>
-                    @else
-                        <a href="{{ route('accounts.create') }}"
-                           class="block text-[0.8rem] font-semibold text-amber-600 dark:text-amber-400 mt-0.5 truncate">
-                            {{ __('messages.add_account') }}
-                        </a>
-                    @endif
                 </div>
             </div>
 
-            {{-- Payment mode --}}
-            <div class="grid grid-cols-2 gap-2.5 mb-3.5">
-                <button type="button" @click="paymentMode = 'full'"
-                        :class="paymentMode === 'full'
-                            ? 'bg-emerald-500/[0.14] border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
-                            : 'bg-transparent border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700'"
-                        class="flex items-center justify-center gap-1.5 border rounded-2xl px-3 py-2.5 text-[0.82rem] font-semibold transition">
-                    <span class="material-icons-round text-base">check_circle</span>{{ __('messages.pay_full') }}
-                </button>
-                <button type="button" @click="paymentMode = 'partial'"
-                        :class="paymentMode === 'partial'
-                            ? 'bg-lime-500/[0.16] border-lime-500/40 text-lime-700 dark:text-lime-300'
-                            : 'bg-transparent border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700'"
-                        class="flex items-center justify-center gap-1.5 border rounded-2xl px-3 py-2.5 text-[0.82rem] font-semibold transition">
-                    <span class="material-icons-round text-base">payments</span>{{ __('messages.pay_partial') }}
-                </button>
+            <div class="rounded-3xl bg-gray-100 dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                <label class="flex items-center gap-3 min-h-[58px] px-[18px]"><span class="shrink-0 text-[0.9375rem] text-gray-500 dark:text-slate-400">{{ __('messages.when') }}</span>
+                    {{-- A payment remembered late has to be datable to the day it
+                         happened: that is when the balance really moved. --}}
+                    <span class="flex-1 min-w-0"><x-pick as="input" type="date" x-model="paidAt" x-effect="$el._flatpickr && $el._flatpickr.setDate(paidAt, false)" max="{{ now()->toDateString() }}" /></span></label>
+                @if($userAccounts->count() > 0)
+                    <label class="flex items-center gap-3 min-h-[58px] px-[18px]"><span class="shrink-0 text-[0.9375rem] text-gray-500 dark:text-slate-400">{{ __('messages.from') }}</span>
+                        <span class="flex-1 min-w-0 flex"><x-pick x-model="accountId" required>
+                            @foreach($userAccounts as $acc)<option value="{{ $acc->id }}">{{ $acc->name }} · {{ money($acc->available(), $acc->currency_code) }}</option>@endforeach
+                        </x-pick></span></label>
+                @endif
+                @if($familyMembers->count() > 1)
+                    <label class="flex items-center gap-3 min-h-[58px] px-[18px]"><span class="shrink-0 text-[0.9375rem] text-gray-500 dark:text-slate-400">{{ __('messages.who_paid') }}</span>
+                        <span class="flex-1 min-w-0 flex"><x-pick x-model="paidByUserId">
+                            @foreach($familyMembers as $member)<option value="{{ $member->id }}">{{ $member->id === auth()->id() ? __('messages.me') : $member->name }}</option>@endforeach
+                        </x-pick></span></label>
+                @endif
+                <label class="flex items-center gap-3 min-h-[62px] px-[18px] py-2 cursor-pointer"><span class="flex-1"><span class="block text-[0.9375rem] font-medium text-gray-900 dark:text-white">{{ __('messages.paid_only_part') }}</span><span class="block text-[0.8125rem] text-gray-500 dark:text-slate-400">{{ __('messages.paid_only_part_hint') }}</span></span>
+                    <input type="checkbox" class="switch" :checked="paymentMode === 'partial'" @change="paymentMode = $el.checked ? 'partial' : 'full'"></label>
             </div>
 
-            <p x-show="paymentMode === 'partial'" x-cloak
-               class="text-[0.72rem] text-lime-600 dark:text-lime-400 mb-3.5">
-                {{ __('messages.partial_hint') }}
-            </p>
-
-            {{-- Who pays — only with more than one family member --}}
-            @if($familyMembers->count() > 1)
-                <div class="bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-2xl px-3.5 py-[11px] mb-3.5">
-                    <div class="text-[0.68rem] text-gray-400 dark:text-slate-500">{{ __('messages.who_pays') }}</div>
-                    <select x-model="paidByUserId"
-                            class="w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[0.84rem] font-semibold text-gray-700 dark:text-slate-200">
-                        @foreach($familyMembers as $member)
-                            <option value="{{ $member->id }}">
-                                {{ $member->name }}{{ $member->id === auth()->id() ? ' (' . __('messages.me') . ')' : '' }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-            @endif
-
-            {{-- Footer --}}
-            <div class="flex gap-2.5">
-                <button type="button" @click="open = false"
-                        class="shrink-0 h-12 px-[18px] rounded-2xl border border-gray-200 dark:border-slate-700 bg-transparent text-gray-500 dark:text-slate-400 text-[0.88rem] font-semibold transition hover:bg-gray-50 dark:hover:bg-slate-700">
-                    {{ __('messages.cancel') }}
-                </button>
-                <button type="button" @click="submit()" :disabled="submitting"
-                        class="flex-1 h-12 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-wait text-slate-900 text-[0.92rem] font-bold flex items-center justify-center gap-2.5 transition shadow-[0_8px_22px_rgba(245,158,11,0.4)]">
-                    <span class="material-icons-round text-lg" :class="submitting ? 'animate-spin' : ''"
-                          x-text="submitting ? 'autorenew' : 'check'" aria-hidden="true">check</span>
-                    {{ __('messages.record_payment') }}
-                </button>
-            </div>
+            <button type="button" @click="submit()" :disabled="submitting" class="w-full min-h-14 rounded-full bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-900 text-[1.0625rem] font-semibold tabular-nums transition"
+                    x-text="@js(__('messages.i_paid')) + (Number(paying) > 0 ? ' ' + formatAmount(paying) + ' ' + currencySymbol : '')">{{ __('messages.i_paid') }}</button>
         </div>
     </div>
 
     {{-- Hidden form submitted programmatically --}}
-    <form method="POST" x-ref="payForm" style="display:none">
+    <form method="POST" x-ref="payForm" style="display:none" data-inplace>
         @csrf
         <input type="hidden" name="payment_mode" :value="paymentMode">
         <input type="hidden" name="paid_by_user_id" :value="paidByUserId">
         <input type="hidden" name="account_id" :value="accountId">
         <input type="hidden" name="paid_at" :value="paidAt">
-        <input type="hidden" name="custom_amount" :value="customAmount">
-        <input type="hidden" name="partial_amount" :value="partialAmount">
+        <input type="hidden" name="custom_amount" :value="parseAmount(customAmount)">
+        <input type="hidden" name="partial_amount" :value="parseAmount(partialAmount)">
     </form>
 </div>

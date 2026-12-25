@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Jobs\SendPaymentPushNotification;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\Payment;
@@ -167,10 +166,6 @@ class BillPayments
 
             return [$payment, $isPartial];
         });
-
-        // Tell the rest of the household. After the response so the person who
-        // just paid isn't kept waiting on the push services.
-        SendPaymentPushNotification::dispatch($payment->id)->afterResponse();
 
         return [$payment, $isPartial];
     }

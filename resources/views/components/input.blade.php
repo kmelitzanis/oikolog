@@ -13,10 +13,10 @@
     'invalid' => false,
 ])
 @php
-    $base = 'w-full bg-gray-50 dark:bg-slate-700 dark:text-white text-gray-900 border rounded-xl px-4 py-3 text-sm outline-none transition';
+    $base = 'w-full min-h-12 bg-gray-100 dark:bg-slate-700 dark:text-white text-gray-900 border rounded-2xl px-4 py-3 text-base sm:text-[0.9375rem] outline-none transition';
     $ring = $invalid
         ? 'border-red-300 dark:border-red-700 focus:border-red-500 focus:ring-2 focus:ring-red-100 dark:focus:ring-red-500/30'
-        : 'border-gray-200 dark:border-slate-600 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-500/30';
+        : 'border-transparent focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-500/30';
 @endphp
 @if($as === 'textarea')
     <textarea {{ $attributes->class([$base, $ring, 'resize-none']) }}>{{ $slot }}</textarea>

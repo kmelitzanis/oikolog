@@ -3,26 +3,20 @@
     300-line column of 14 undifferentiated inputs; grouping is what makes it
     scannable.
 
-    &lt;x-form-section :title="__('messages.section_basics')" icon="receipt"
+    &lt;x-form-section :title="__('messages.section_basics')"
                     :hint="__('messages.section_basics_hint')"> … &lt;/x-form-section>
 --}}
 @props([
     'title' => null,
     'hint'  => null,
-    'icon'  => null,
 ])
-<x-card class="space-y-5">
+<x-card class="!rounded-[30px] space-y-4">
     @if($title)
         <div class="flex items-start gap-3 pb-1">
-            @if($icon)
-                <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center shrink-0">
-                    <span class="material-icons-round text-amber-500 text-lg">{{ $icon }}</span>
-                </div>
-            @endif
             <div class="min-w-0">
-                <h2 class="text-sm font-bold text-gray-900 dark:text-white">{{ $title }}</h2>
+                <h2 class="text-xl font-medium tracking-[-0.03em] text-gray-900 dark:text-white">{{ $title }}</h2>
                 @if($hint)
-                    <p class="text-xs text-gray-400 dark:text-slate-500 mt-0.5">{{ $hint }}</p>
+                    <p class="text-[0.9375rem] text-gray-500 dark:text-slate-400 mt-0.5">{{ $hint }}</p>
                 @endif
             </div>
         </div>

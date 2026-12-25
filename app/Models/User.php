@@ -61,11 +61,6 @@ class User extends Authenticatable
         return $this->belongsTo(Account::class, 'default_account_id');
     }
 
-    public function pushSubscriptions(): HasMany
-    {
-        return $this->hasMany(PushSubscription::class);
-    }
-
     /**
      * The name as it should be read in a sentence. Greek puts a definite article
      * before a personal name and inflects it by gender, so "Κώστας" becomes

@@ -27,7 +27,7 @@ class DashboardController extends Controller
     public function index()
     {
         $user  = Auth::user();
-        $bills = Bill::forUser($user)->active()->with('category')->orderBy('next_due_date')->get();
+        $bills = Bill::forUser($user)->active()->with(['category', 'provider', 'recentPayments'])->orderBy('next_due_date')->get();
 
         $stats = [
             'monthly_total' => round($bills->sum(fn($b) => $b->monthlyEquivalent()), 2),
@@ -76,6 +76,7 @@ class DashboardController extends Controller
         $vehicleCosts = (float) VehicleExpense::whereIn('vehicle_id', Vehicle::forUser($user)->select('id'))
             ->whereBetween('spent_at', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
             ->sum('amount');
+        $stats['month_vehicles']        = round($vehicleCosts, 2);
         $stats['month_spent']           = round($monthPaid + $stats['month_purchases'] + $vehicleCosts, 2);
 
         // Received is counted the way the income page counts it, so the two agree.
@@ -91,8 +92,17 @@ class DashboardController extends Controller
         $attention = $bills
             ->filter(fn($b) => $b->needsAttention())
             ->sortBy(fn($b) => $b->next_due_date)
-            ->take(4)
             ->values();
+
+        // Everything still to pay by the month's end, or late from before it:
+        // the home list pays them one tap at a time.
+        $pending = $bills
+            ->filter(fn ($b) => $b->next_due_date && ! $b->isCurrentCyclePaid() && ! $b->isSettled()
+                && ($b->needsAttention() || $b->next_due_date->lte(now()->endOfMonth())))
+            ->sortBy(fn ($b) => $b->next_due_date)
+            ->values();
+        $stats['month_late'] = round($pending->filter(fn ($b) => $b->status() === 'overdue')->sum(fn ($b) => $b->amountDueNow()), 2);
+
         $byCategory = $bills->groupBy('category.name')
             ->map(fn($g) => round($g->sum(fn($b) => $b->monthlyEquivalent()), 2))
             ->sortDesc();
@@ -119,7 +129,12 @@ class DashboardController extends Controller
             'by_category' => $byCategory->toArray(),
         ];
 
-        return view('dashboard.index', compact('user', 'stats', 'upcoming', 'attention', 'byCategory', 'chartData'));
+        // Money on its way: what can be marked as received now, then the next ones.
+        $awaited = $incomes
+            ->filter(fn ($i) => $i->next_date && ($i->frequency === 'once' ? $i->canReceiveNow() : ! $i->isReceivedThisCycle()))
+            ->sortBy('next_date')->take(3)->values();
+
+        return view('dashboard.index', compact('user', 'stats', 'pending', 'awaited', 'upcoming', 'attention', 'byCategory', 'chartData'));
     }
 
     /**

@@ -1,5 +1,6 @@
 import '../css/app.css';
 import './bootstrap';
+import './ui';
 import './no-zoom';
 import './barcode-scanner';
 
@@ -11,15 +12,13 @@ Alpine.start();
 import './date-inputs';
 
 import './charts';
-import './pages/dashboard';
 import './pages/bills';
+import './pages/bill-form';
 import './pages/shopping-lists';
 import './pages/shopping-list';
 import './pages/file-previews';
-import './pages/calendar';
 import './pages/recipe-form';
 import './pages/recipes';
-import './pages/push';
 import './pages/editable-amount';
 import './pages/obd-scanner';
 

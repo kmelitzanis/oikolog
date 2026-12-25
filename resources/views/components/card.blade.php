@@ -21,7 +21,7 @@
     };
 @endphp
 <div {{ $attributes->class([
-    'bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 shadow-sm',
+    'bg-white dark:bg-slate-800',
     $radiusClass,
     'p-5' => ! $flush,
 ]) }}>

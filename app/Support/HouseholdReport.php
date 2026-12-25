@@ -205,7 +205,7 @@ class HouseholdReport
     public function topBills(int $limit = 8): Collection
     {
         return $this->payments
-            ->groupBy(fn ($p) => $p->bill?->name ?? '—')
+            ->groupBy(fn ($p) => $p->bill?->name ?? __('messages.deleted_item'))
             ->map(fn ($g) => round((float) $g->sum('amount'), 2))
             ->sortDesc()->take($limit);
     }
@@ -214,7 +214,7 @@ class HouseholdReport
     public function incomeBySource(): Collection
     {
         return $this->incomes
-            ->groupBy(fn ($t) => $t->income?->name ?? $t->description ?? '—')
+            ->groupBy(fn ($t) => $t->income?->name ?? $t->description ?? __('messages.deleted_item'))
             ->map(fn ($g) => round((float) $g->sum('amount'), 2))
             ->sortDesc();
     }

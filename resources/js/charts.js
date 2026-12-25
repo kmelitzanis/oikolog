@@ -20,7 +20,7 @@ function money(currency, value, short = false) {
             : new Intl.NumberFormat(pageLocale(), { maximumFractionDigits: 0 }).format(n))
         : new Intl.NumberFormat(pageLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
-    return currency ? `${text} ${currency === 'EUR' ? '€' : currency}` : text;
+    return currency ? `${text} ${({ EUR: '€', USD: '$', GBP: '£' })[currency] ?? currency}` : text;
 }
 
 // ApexCharts writes names into its legend and tooltips as HTML, and they are
@@ -30,10 +30,17 @@ const plain = (value) => String(value ?? '').replaceAll('<', '\u2039').replaceAl
 
 const shorten = (value, max) => (value.length > max ? value.slice(0, max - 1).trimEnd() + '…' : value);
 
+// The brand's two inks and the quiet tones between them. Anthracite would
+// vanish on the dark theme, so it turns light there.
+const palette = (dark) => ({
+    amber: '#f59e0b', ink: dark ? '#f4f4f3' : '#17181b', stone: dark ? '#85868d' : '#a3a4aa',
+    honey: '#fcd58a', umber: dark ? '#c2740a' : '#9a5b06', mist: dark ? '#4a4b52' : '#d6d6d8', bark: dark ? '#e0b66c' : '#5c3a0a',
+});
+
 function themed(config) {
     const dark = isDark();
-    const ink = dark ? '#94a3b8' : '#6b7280';
-    const grid = dark ? 'rgba(148,163,184,0.12)' : '#f1f5f9';
+    const ink = dark ? '#adaeb5' : '#5f6066';
+    const grid = dark ? 'rgba(255,255,255,0.08)' : '#ededeb';
     const currency = config.currency ?? null;
     const isPie = ['donut', 'pie', 'radialBar'].includes(config.type);
     const horizontal = !!config.horizontal;
@@ -52,14 +59,14 @@ function themed(config) {
             parentHeightOffset: 0,
         },
         theme: { mode: dark ? 'dark' : 'light' },
-        colors: config.colors ?? ['#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#ef4444', '#14b8a6', '#ec4899', '#64748b'],
+        colors: (config.colors ?? Object.keys(palette(dark))).map((c) => palette(dark)[c] ?? c),
         series: (config.series ?? []).map((s) => (s && typeof s === 'object' ? { ...s, name: plain(s.name) } : s)),
         dataLabels: { enabled: false },
         legend: {
             show: config.legend ?? true,
             position: isPie ? 'bottom' : 'top',
             horizontalAlign: isPie ? 'center' : 'right',
-            fontSize: '12px',
+            fontSize: '14px',
             fontWeight: 500,
             markers: { size: 5, shape: 'circle' },
             itemMargin: { horizontal: 8, vertical: 2 },
@@ -82,14 +89,14 @@ function themed(config) {
 
     if (isPie) {
         options.labels = (config.labels ?? []).map(plain);
-        options.stroke = { width: 2, colors: [dark ? '#1e293b' : '#ffffff'] };
+        options.stroke = { width: 2, colors: [dark ? '#1c1d21' : '#ffffff'] };
         options.plotOptions = {
             pie: {
                 donut: {
                     size: '68%',
                     labels: {
                         show: true,
-                        value: { fontSize: '18px', fontWeight: 700, color: dark ? '#fff' : '#111827', formatter: (v) => money(currency, v) },
+                        value: { fontSize: '20px', fontWeight: 500, color: dark ? '#ffffff' : '#17181b', formatter: (v) => money(currency, v) },
                         total: {
                             show: true,
                             label: config.totalLabel ?? '',
@@ -108,14 +115,14 @@ function themed(config) {
             axisTicks: { show: false },
             ...(horizontal ? { tickAmount: 4 } : {}),
             labels: {
-                style: { fontSize: '11px' },
+                style: { fontSize: '12px' },
                 hideOverlappingLabels: true,
                 ...(horizontal ? { formatter: (v) => money(currency, v, true) } : {}),
             },
         };
         options.yaxis = {
             labels: {
-                style: { fontSize: '11px' },
+                style: { fontSize: '12px' },
                 maxWidth: horizontal ? 160 : 80,
                 ...(horizontal ? { formatter: (v) => (typeof v === 'string' ? shorten(v, 22) : v) } : { formatter: (v) => money(currency, v, true) }),
             },
@@ -123,7 +130,7 @@ function themed(config) {
         options.plotOptions = {
             bar: {
                 horizontal,
-                borderRadius: 5,
+                borderRadius: 8,
                 borderRadiusApplication: 'end',
                 borderRadiusWhenStacked: 'last',
                 columnWidth: config.columnWidth ?? '58%',
@@ -135,7 +142,7 @@ function themed(config) {
             // monotoneCubic: smooth, but never bulges past the real values.
             options.stroke = { curve: 'monotoneCubic', width: 2.5 };
             options.fill = config.type === 'area'
-                ? { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.02, stops: [0, 95] } }
+                ? { type: 'solid', opacity: 0.12 }
                 : {};
             options.markers = { size: 0, hover: { size: 5 } };
         }

@@ -132,18 +132,26 @@ class InvoiceMailScanner
      * ("NO Basic authentication is disabled") reads like a wrong password, so
      * people retype credentials that were never the problem.
      */
-    public static function explainError(string $message): string
+    public static function explainError(string $message, string $provider = 'gmail'): string
     {
         $m = strtolower($message);
+        $rejected = str_contains($m, 'invalid credentials') || str_contains($m, 'authenticationfailed')
+            || str_contains($m, 'login failed') || str_contains($m, 'authenticate failed');
 
-        if (str_contains($m, 'basic authentication is disabled')
-            || str_contains($m, 'authenticate failed')
-            || str_contains($m, 'basicauth')) {
+        if (str_contains($m, 'basic authentication is disabled') || str_contains($m, 'basicauth')
+            || ($provider !== 'exchange' && str_contains($m, 'authenticate failed'))) {
             return __('messages.mailbox_basic_auth_disabled');
         }
 
-        // Gmail answers a normal password with this; an app password works.
-        if (str_contains($m, 'invalid credentials') || str_contains($m, 'web login required')) {
+        // An Exchange server takes the normal password; the others want an app
+        // password and answer a normal one with the same refusal.
+        if ($rejected && $provider === 'exchange') {
+            return __('messages.mailbox_exchange_rejected');
+        }
+        if ($rejected && $provider === 'yahoo') {
+            return __('messages.mailbox_yahoo_app_password');
+        }
+        if ($rejected || str_contains($m, 'web login required')) {
             return __('messages.mailbox_gmail_app_password');
         }
 

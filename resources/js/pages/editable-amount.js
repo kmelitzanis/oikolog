@@ -7,18 +7,13 @@ window.editableAmount = function ({url, currency, amount}) {
         saving: false,
         amount,
         currency,
-        draft: amount === null ? '' : String(amount),
+        draft: '',
 
-        format(value) {
-            return Number(value).toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-            });
-        },
+        format: (value) => window.formatAmount(value),
 
         edit() {
             if (this.saving) return;
-            this.draft = this.amount === null ? '' : String(this.amount);
+            this.draft = this.amount === null ? '' : window.formatAmount(this.amount);
             this.editing = true;
             // $refs.input only exists once the template has rendered.
             this.$nextTick(() => {
@@ -35,7 +30,7 @@ window.editableAmount = function ({url, currency, amount}) {
             if (!this.editing) return;
 
             const raw = String(this.draft).trim();
-            const next = raw === '' ? null : Number(raw);
+            const next = raw === '' ? null : Number(window.parseAmount(raw));
 
             // Nothing typed, or the same figure: don't spend a request on it.
             if (next === this.amount || (next !== null && Number.isNaN(next))) {
@@ -67,7 +62,7 @@ window.editableAmount = function ({url, currency, amount}) {
             } catch (e) {
                 // Put the old value back rather than showing a figure the
                 // server never accepted.
-                this.draft = this.amount === null ? '' : String(this.amount);
+                this.draft = this.amount === null ? '' : window.formatAmount(this.amount);
             } finally {
                 this.saving = false;
             }

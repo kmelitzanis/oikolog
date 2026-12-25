@@ -29,7 +29,7 @@ class ProviderController extends Controller
     {
         $categories = Category::orderBy('name')->get();
         $selectedCatId = $request->get('category_id');
-        return view('admin.providers.create', compact('categories', 'selectedCatId'));
+        return view('admin.providers.form', compact('categories', 'selectedCatId'));
     }
 
     public function store(Request $request)
@@ -76,7 +76,7 @@ class ProviderController extends Controller
 
         return redirect()
             ->route('admin.providers.index', ['category_id' => $data['category_ids'][0]])
-            ->with('success', 'Provider created.');
+            ->with('success', __('messages.saved_done'));
     }
 
     public function edit(Provider $provider)
@@ -84,7 +84,7 @@ class ProviderController extends Controller
         $provider->load('categories');
         $categories = Category::orderBy('name')->get();
         $selectedCategoryIds = $provider->categories->pluck('id')->all();
-        return view('admin.providers.edit', compact('provider', 'categories', 'selectedCategoryIds'));
+        return view('admin.providers.form', compact('provider', 'categories', 'selectedCategoryIds'));
     }
 
     public function update(Request $request, Provider $provider)
@@ -130,7 +130,7 @@ class ProviderController extends Controller
 
         return redirect()
             ->route('admin.providers.index', ['category_id' => $data['category_ids'][0]])
-            ->with('success', 'Provider updated.');
+            ->with('success', __('messages.saved_done'));
     }
 
     public function destroy(Provider $provider)
@@ -139,7 +139,7 @@ class ProviderController extends Controller
         $provider->delete();
         return redirect()
             ->route('admin.providers.index')
-            ->with('success', 'Provider deleted.');
+            ->with('success', __('messages.deleted_done'));
     }
 }
 

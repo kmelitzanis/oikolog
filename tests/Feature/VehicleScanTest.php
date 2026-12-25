@@ -129,7 +129,7 @@ class VehicleScanTest extends TestCase
             ->assertSee('P0420')
             ->assertSee('Catalyst system efficiency below threshold')
             ->assertSee('Check-engine light on')
-            ->assertSee('12,4 V');
+            ->assertSee('12.4 V');
 
         $bike = $this->car($user, ['name' => 'Vespa', 'type' => 'motorcycle']);
         $this->actingAs($user)->get(route('vehicles.show', $bike))->assertOk()->assertDontSee('OBD diagnostics');

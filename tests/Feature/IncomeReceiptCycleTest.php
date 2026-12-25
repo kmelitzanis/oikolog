@@ -120,12 +120,12 @@ class IncomeReceiptCycleTest extends TestCase
 
         $this->actingAs($user)->get(route('income.index'))->assertOk()
             ->assertSee(route('income.receive', $income), false)
-            ->assertSee('Late by 2 day(s)');
+            ->assertSee('Late by 2 days');
 
         $this->actingAs($user)->post(route('income.receive', $income))->assertRedirect();
 
         $this->actingAs($user)->get(route('income.index'))->assertOk()
             ->assertDontSee(route('income.receive', $income), false)
-            ->assertSee('came 2 day(s) late');
+            ->assertSee('came 2 days late');
     }
 }

@@ -4,7 +4,7 @@
     beams of unequal length, left-aligned like a real ledger.
 
     Beam order runs short → long → medium → long from the top, with amber on
-    the bottom beam (the design's `flipVertical` default). Ink is slate-900 on
+    the bottom beam (the design's `flipVertical` default). Ink is anthracite on
     light and white on dark via `currentColor`; the accent beam stays amber-500
     in both.
 
@@ -13,7 +13,7 @@
 
     &lt;x-logo />                 sidebar / topbar (sm)
     &lt;x-logo size="lg" />       auth screens, welcome hero
-    &lt;x-logo mark />            square app-icon lockup (beams only, on slate)
+    &lt;x-logo mark />            square app-icon lockup (beams only, on anthracite)
 --}}
 @props([
     'size' => 'sm',

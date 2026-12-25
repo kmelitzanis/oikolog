@@ -69,8 +69,8 @@ docker volume rm oikolog_app-cache
   and outside `production` the entrypoint skips the config and route caches.
 - A database port published as `"${MYSQL_PORT:-3306}:3306"`. Prefix it with `127.0.0.1:` so the database is not
   reachable from the rest of the network.
-- No `ADMIN_EMAIL`, `VAPID_*`, `MICROSOFT_*` or `SESSION_*` entries. A variable missing from the `environment:`
-  block never reaches the container, even when the compose `.env` sets it, so push notifications, the Microsoft
+- No `ADMIN_EMAIL`, `MICROSOFT_*` or `SESSION_*` entries. A variable missing from the `environment:`
+  block never reaches the container, even when the compose `.env` sets it, so the Microsoft
   mailbox sign-in and the admin commands stay off.
 
 Take a database backup before changing anything:
@@ -95,20 +95,10 @@ Configuration:
 docker compose up -d --force-recreate app
 ```
 
-Web Push notifications:
+HTTPS:
 
-- Generate a VAPID key pair once (anywhere: the keys are not tied to a machine):
-
-```bash
-docker compose exec app php artisan push:vapid
-```
-
-- Put the three printed values into the compose `.env` as `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY` and
-  `VAPID_PRIVATE_KEY`, then recreate the `app` container. Without them, the notification toggle in Settings stays
-  disabled. Changing them later invalidates every existing browser subscription.
-- Push and service workers need a secure context. `localhost` is exempt, but reaching the NAS over plain
-  `http://192.168.x.x` is **not**: notifications and PWA install will silently fail for anyone on the LAN until the
-  app is served over HTTPS.
+- The camera and installing the app need a secure context. `localhost` is exempt, but reaching the NAS over plain
+  `http://192.168.x.x` is **not**: both silently fail for anyone on the LAN until the app is served over HTTPS.
 
 Troubleshooting:
 

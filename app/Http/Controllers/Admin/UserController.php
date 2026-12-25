@@ -17,7 +17,7 @@ class UserController extends Controller
 
     public function create()
     {
-        return view('admin.users.create');
+        return view('admin.users.form');
     }
 
     public function store(Request $request)
@@ -35,12 +35,12 @@ class UserController extends Controller
         $data['is_admin'] = $request->boolean('is_admin');
 
         User::create($data);
-        return redirect()->route('admin.users.index')->with('success', 'User created.');
+        return redirect()->route('admin.users.index')->with('success', __('messages.saved_done'));
     }
 
     public function edit(User $user)
     {
-        return view('admin.users.edit', compact('user'));
+        return view('admin.users.form', compact('user'));
     }
 
     public function update(Request $request, User $user)
@@ -73,16 +73,16 @@ class UserController extends Controller
             $user->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->save();
         }
 
-        return redirect()->route('admin.users.index')->with('success', 'User updated.');
+        return redirect()->route('admin.users.index')->with('success', __('messages.saved_done'));
     }
 
     public function destroy(Request $request, User $user)
     {
         // Deleting yourself from here would lock the admin area for good.
-        abort_if($user->is($request->user()), 403, 'You cannot delete your own account.');
-        abort_if($user->email === config('app.admin_email'), 403, 'Cannot delete the admin user.');
+        abort_if($user->is($request->user()), 403, __('messages.cannot_delete_self'));
+        abort_if($user->email === config('app.admin_email'), 403, __('messages.cannot_delete_admin'));
         $user->delete();
-        return redirect()->route('admin.users.index')->with('success', 'User deleted.');
+        return redirect()->route('admin.users.index')->with('success', __('messages.deleted_done'));
     }
 }
 

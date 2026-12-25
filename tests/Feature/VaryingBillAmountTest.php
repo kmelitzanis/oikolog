@@ -41,7 +41,7 @@ class VaryingBillAmountTest extends TestCase
         $this->actingAs($user)
             ->patchJson(route('bills.amount', $bill), ['current_amount' => '108.00'])
             ->assertOk()
-            ->assertJson(['current_amount' => 108.0, 'formatted' => 'EUR 108.00']);
+            ->assertJson(['current_amount' => 108.0, 'formatted' => "108.00\u{00A0}€"]);
 
         $bill->refresh();
         $this->assertSame(108.0, $bill->periodAmount());

@@ -6,30 +6,49 @@ use App\Http\Controllers\Controller;
 use App\Models\Mailbox;
 use App\Services\InvoiceMailScanner;
 use App\Services\MicrosoftMailAuth;
+use App\Services\SafeUrlFetcher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class MailboxController extends Controller
 {
     /**
-     * Connect a Gmail mailbox with an app password. Only the address and the
-     * password are asked for; the server details are Gmail's and fixed.
-     * Testing the login before saving means a wrong password is reported
-     * here rather than at the first scheduled scan.
+     * Connect a mailbox that takes a password: Gmail and Yahoo with an app
+     * password, or a company's own Exchange server. Testing the login before
+     * saving means a wrong password is reported here rather than at the first
+     * scheduled scan.
      */
-    public function update(Request $request, InvoiceMailScanner $scanner)
+    public function update(Request $request, InvoiceMailScanner $scanner, SafeUrlFetcher $guard)
     {
+        $request->merge(['provider' => $request->input('provider', 'gmail')]);
+        $exchange = $request->input('provider') === 'exchange';
+
         $data = $request->validate([
-            'username' => ['required', 'email', 'max:190'],
+            'provider' => ['required', Rule::in([...array_keys(Mailbox::HOSTS), 'exchange'])],
+            // Exchange also signs in with DOMAIN\user.
+            'username' => ['required', 'string', $exchange ? 'regex:/^[^\s"]+$/' : 'email', 'max:190'],
             'password' => ['required', 'string', 'max:190'],
+            'host'     => [Rule::requiredIf($exchange), 'nullable', 'string', 'max:190', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i'],
         ]);
+
+        // The server's name comes from the user, so it must not lead back into
+        // the network this app runs in.
+        if ($exchange) {
+            try {
+                $guard->assertSafe('https://' . $data['host']);
+            } catch (\Throwable) {
+                return back()->withInput($request->only('provider', 'host', 'username'))
+                    ->withErrors(['host' => __('messages.mailbox_server_invalid')]);
+            }
+        }
 
         $mailbox = Mailbox::firstOrNew(['user_id' => $request->user()->id]);
         $mailbox->fill([
             'user_id'             => $request->user()->id,
             'auth_type'           => 'password',
-            'host'                => 'imap.gmail.com',
+            'host'                => $exchange ? strtolower($data['host']) : Mailbox::HOSTS[$data['provider']],
             'port'                => 993,
             'encryption'          => 'ssl',
             'username'            => $data['username'],
@@ -41,13 +60,13 @@ class MailboxController extends Controller
             'last_error'          => null,
         ]);
         // App passwords are shown with spaces ("abcd efgh ijkl mnop").
-        $mailbox->password = str_replace(' ', '', $data['password']);
+        $mailbox->password = $exchange ? $data['password'] : str_replace(' ', '', $data['password']);
 
         try {
             $scanner->openFolder($mailbox);
         } catch (\Throwable $e) {
-            return back()->withInput($request->only('username'))->withErrors([
-                'password' => InvoiceMailScanner::explainError($e->getMessage()),
+            return back()->withInput($request->only('provider', 'host', 'username'))->withErrors([
+                'password' => InvoiceMailScanner::explainError($e->getMessage(), $data['provider']),
             ]);
         }
 
@@ -147,7 +166,7 @@ class MailboxController extends Controller
             $scanner->openFolder($mailbox);
         } catch (\Throwable $e) {
             return back()->withErrors([
-                'mailbox' => InvoiceMailScanner::explainError($e->getMessage()),
+                'mailbox' => InvoiceMailScanner::explainError($e->getMessage(), $mailbox->provider()),
             ]);
         }
 

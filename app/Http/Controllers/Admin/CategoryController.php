@@ -16,7 +16,7 @@ class CategoryController extends Controller
 
     public function create()
     {
-        return view('admin.categories.create');
+        return view('admin.categories.form');
     }
 
     public function store(Request $request)
@@ -28,12 +28,12 @@ class CategoryController extends Controller
         ]);
         $data['is_system'] = $request->boolean('is_system');
         Category::create($data);
-        return redirect()->route('admin.categories.index')->with('success', 'Category created.');
+        return redirect()->route('admin.categories.index')->with('success', __('messages.saved_done'));
     }
 
     public function edit(Category $category)
     {
-        return view('admin.categories.edit', compact('category'));
+        return view('admin.categories.form', compact('category'));
     }
 
     public function update(Request $request, Category $category)
@@ -45,7 +45,7 @@ class CategoryController extends Controller
         ]);
         $data['is_system'] = $request->boolean('is_system');
         $category->update($data);
-        return redirect()->route('admin.categories.index')->with('success', 'Category updated.');
+        return redirect()->route('admin.categories.index')->with('success', __('messages.saved_done'));
     }
 
     public function destroy(Category $category)
@@ -56,6 +56,6 @@ class CategoryController extends Controller
         }
 
         $category->delete();
-        return redirect()->route('admin.categories.index')->with('success', 'Category deleted.');
+        return redirect()->route('admin.categories.index')->with('success', __('messages.deleted_done'));
     }
 }

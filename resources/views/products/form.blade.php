@@ -2,7 +2,7 @@
 @section('title', isset($product) ? __('messages.edit_product') : __('messages.add_product'))
 
 {{--
-    Product create / edit — the manual door into the catalogue, for what has no
+    Product create and edit: the manual door into the catalogue, for what has no
     barcode or what the API got wrong. Same section layout as the bill and
     income forms.
 --}}
@@ -17,41 +17,24 @@
         ];
     @endphp
 
-    <div class="max-w-3xl">
-
-        <div class="flex items-center gap-3 mb-6">
-            <a href="{{ $editing ? route('products.show', $product) : route('products.index') }}"
-               class="text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300 transition shrink-0">
-                <span class="material-icons-round">arrow_back</span>
-            </a>
-            <div class="min-w-0">
-                <h1 class="text-2xl font-extrabold text-gray-900 dark:text-white truncate">
-                    {{ $editing ? __('messages.edit_product') : __('messages.add_product') }}
-                </h1>
-                @if($editing)
-                    <p class="text-sm text-gray-400 dark:text-slate-500 mt-0.5 truncate">{{ $product->name }}</p>
-                @endif
-            </div>
-        </div>
+    <div class="max-w-[720px] mx-auto">
+        <x-back-header :href="$editing ? route('products.show', $product) : route('products.index')" :title="$editing ? $product->name : __('messages.add_product')">
+            @if($editing)
+                <x-slot:actions><form method="POST" action="{{ route('products.destroy', $product) }}" data-confirm="{{ __('messages.confirm_delete_named', ['name' => $product->name]) }}" data-confirm-ok="{{ __('messages.delete') }}">@csrf @method('DELETE')<x-icon-btn tone="danger" icon="delete" title="{{ __('messages.delete') }}" aria-label="{{ __('messages.delete') }}" /></form></x-slot:actions>
+            @endif
+        </x-back-header>
 
         @if($errors->any())
-            <div class="mb-4 rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
-                <div class="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-300">
-                    <span class="material-icons-round text-base">error_outline</span>
-                    {{ __('messages.validation_failed') }}
-                </div>
-            </div>
+            <div class="mb-4 rounded-[22px] bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 px-4 py-3 text-[0.9375rem]">{{ __('messages.validation_failed') }}</div>
         @endif
 
-        <form method="POST" class="space-y-4"
+        <form method="POST" class="space-y-3"
               action="{{ $editing ? route('products.update', $product) : route('products.store') }}">
             @csrf
             @if($editing) @method('PUT') @endif
 
             {{-- ── Basics ───────────────────────────────────────────────── --}}
-            <x-form-section icon="shopping_basket"
-                            :title="__('messages.section_basics')"
-                            :hint="__('messages.section_product_basics_hint')">
+            <x-form-section :title="__('messages.section_basics')">
 
                 <x-field :label="__('messages.product_name')" name="name" required>
                     <x-input name="name" id="name" required maxlength="255"
@@ -120,8 +103,7 @@
             </x-form-section>
 
             {{-- ── Nutrition ────────────────────────────────────────────── --}}
-            <x-form-section icon="monitor_heart"
-                            :title="__('messages.nutrition_facts')"
+            <x-form-section :title="__('messages.nutrition_facts')"
                             :hint="__('messages.section_nutrition_hint')">
 
                 <x-field :label="__('messages.nutri_score')" name="nutri_score">
@@ -129,8 +111,7 @@
                         <label class="cursor-pointer">
                             <input type="radio" name="nutri_score" value="" class="sr-only peer"
                                    {{ old('nutri_score', $editing ? $product->nutri_score : '') ? '' : 'checked' }}>
-                            <span class="inline-flex items-center h-8 px-3 rounded-lg border border-gray-200 dark:border-slate-600 text-xs font-semibold text-gray-500 dark:text-slate-400
-                                         peer-checked:border-amber-500 peer-checked:bg-amber-50 dark:peer-checked:bg-amber-500/15">
+                            <span class="inline-flex items-center min-h-11 px-4 rounded-full bg-gray-100 dark:bg-slate-700 text-[0.9375rem] font-medium text-gray-900 dark:text-white peer-checked:bg-slate-900 peer-checked:text-white dark:peer-checked:bg-white dark:peer-checked:text-slate-900 peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500">
                                 {{ __('messages.nutri_score_unknown') }}
                             </span>
                         </label>
@@ -138,7 +119,7 @@
                             <label class="cursor-pointer">
                                 <input type="radio" name="nutri_score" value="{{ $g }}" class="sr-only peer"
                                        {{ old('nutri_score', $editing ? $product->nutri_score : '') === $g ? 'checked' : '' }}>
-                                <span class="inline-block rounded-lg peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-gray-400 dark:peer-checked:ring-offset-slate-800">
+                                <span class="flex items-center justify-center w-11 h-11 rounded-full peer-checked:bg-slate-900 dark:peer-checked:bg-white peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500">
                                     <x-nutri-score :grade="$g" size="md" />
                                 </span>
                             </label>
@@ -149,7 +130,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <x-field :label="__('messages.eco_score')" name="eco_score" optional>
                         <x-input as="select" name="eco_score" id="eco_score">
-                            <option value="">—</option>
+                            <option value="">{{ __('messages.none') }}</option>
                             @foreach(['a','b','c','d','e'] as $g)
                                 <option value="{{ $g }}" {{ old('eco_score', $editing ? $product->eco_score : '') === $g ? 'selected' : '' }}>
                                     {{ strtoupper($g) }}
@@ -161,7 +142,7 @@
                     <x-field :label="__('messages.nova_group')" name="nova_group" optional
                              :hint="__('messages.nova_hint')">
                         <x-input as="select" name="nova_group" id="nova_group">
-                            <option value="">—</option>
+                            <option value="">{{ __('messages.none') }}</option>
                             @foreach([1,2,3,4] as $n)
                                 <option value="{{ $n }}" {{ (string) old('nova_group', $editing ? $product->nova_group : '') === (string) $n ? 'selected' : '' }}>
                                     {{ $n }} · {{ __('messages.nova_' . $n) }}
@@ -172,10 +153,10 @@
                 </div>
 
                 <x-field :label="__('messages.per_100g')">
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
                         @foreach($nutrients as $key => $suffix)
                             <div class="min-w-0">
-                                <label for="nutrition_{{ $key }}" class="block text-xs text-gray-500 dark:text-slate-400 mb-1 truncate">
+                                <label for="nutrition_{{ $key }}" class="block text-sm text-gray-500 dark:text-slate-400 mb-1">
                                     {{ __('messages.nutrient_' . $key) }} ({{ $suffix }})
                                 </label>
                                 {{-- `any`, not a fixed step: Open Food Facts hands
@@ -184,7 +165,7 @@
                                      imported value as invalid. --}}
                                 <x-input type="number" step="any" min="0"
                                          name="nutrition[{{ $key }}]" id="nutrition_{{ $key }}"
-                                         class="!px-3 !py-2"
+                                         class="!px-3"
                                          value="{{ $nutrition[$key] ?? '' }}" />
                             </div>
                         @endforeach
@@ -200,14 +181,7 @@
                 </x-field>
             </x-form-section>
 
-            <div class="flex gap-3 pt-1">
-                <x-btn type="submit" size="lg" class="flex-1" :icon="$editing ? 'save' : 'add'">
-                    {{ $editing ? __('messages.save_changes') : __('messages.add_product') }}
-                </x-btn>
-                <x-btn variant="ghost" size="lg" :href="$editing ? route('products.show', $product) : route('products.index')">
-                    {{ __('messages.cancel') }}
-                </x-btn>
-            </div>
+            <x-save-bar />
         </form>
     </div>
 @endsection

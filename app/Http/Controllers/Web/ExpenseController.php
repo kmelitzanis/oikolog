@@ -44,6 +44,11 @@ class ExpenseController extends Controller
             'days'       => $expenses->groupBy(fn (Expense $e) => $e->spent_at->toDateString()),
             'total'      => round((float) $expenses->sum('amount'), 2),
             'byCategory' => $byCategory,
+            // The month among the three before it, for the beams on top.
+            'months'     => collect(range(3, 0))->map(fn ($back) => [
+                'month' => $m = $month->copy()->startOfMonth()->subMonths($back),
+                'total' => round((float) Expense::forUser($user)->inMonth($m)->sum('amount'), 2),
+            ])->all(),
             'isCurrent'  => $month->isSameMonth(now()),
         ]);
     }
@@ -73,8 +78,15 @@ class ExpenseController extends Controller
             return $expense;
         });
 
-        return redirect()->route('expenses.index', ['month' => $expense->spent_at->format('Y-m')])
-            ->with('success', __('messages.expense_recorded'));
+        // From the "+" sheet you stay where you were.
+        $response = $request->boolean('stay')
+            ? back()
+            : redirect()->route('expenses.index', ['month' => $expense->spent_at->format('Y-m')]);
+
+        return $response
+            ->with('success', $expense->name . ', ' . money($expense->amount, $expense->currency_code))
+            ->with('toast_note', $account?->name)
+            ->with('undo_route', route('expenses.destroy', $expense));
     }
 
     public function edit(Request $request, Expense $expense)

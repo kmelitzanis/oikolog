@@ -50,6 +50,11 @@ window.shoppingListApp = function (config) {
             this.onBarcode = (e) => this.handleBarcode(e.detail.code);
             window.addEventListener('barcode-detected', this.onBarcode);
 
+            // From the "+": the cursor is already where one writes.
+            this.onHash = () => { if (location.hash === '#add') this.$nextTick(() => this.$refs.entry.focus()); };
+            window.addEventListener('hashchange', this.onHash);
+            this.onHash();
+
             // Someone else may be filling or ticking the same list.
             this.onReturn = () => { if (!document.hidden) this.refresh(); };
             document.addEventListener('visibilitychange', this.onReturn);
@@ -58,6 +63,7 @@ window.shoppingListApp = function (config) {
         destroy() {
             document.removeEventListener('visibilitychange', this.onReturn);
             clearInterval(this.refreshTimer);
+            window.removeEventListener('hashchange', this.onHash);
             window.removeEventListener('barcode-detected', this.onBarcode);
         },
 
@@ -171,11 +177,9 @@ window.shoppingListApp = function (config) {
         },
 
         money(value) {
-            return new Intl.NumberFormat(document.documentElement.lang || 'el', {
-                style: 'currency', currency: config.currency,
-            }).format(value || 0);
+            return `${window.formatAmount(value)}\u00a0${config.currency}`;
         },
-        amount(item) { return `${+item.quantity} ${this.units[item.unit] || item.unit}`; },
+        amount(item) { return `${(+item.quantity).toLocaleString(document.documentElement.lang)} ${this.units[item.unit] || item.unit}`; },
         /** Whose doing a line is, when it was someone else's. */
         who(item) {
             const id = item.checked ? item.checked_by : item.added_by;
@@ -384,7 +388,7 @@ window.shoppingListApp = function (config) {
             } catch { this.flash(this.text.failed, true); }
         },
         async clearBought() {
-            if (!confirm(this.text.clearConfirm)) return;
+            if (!(await window.askConfirm(this.text.clearConfirm))) return;
             try {
                 await this.request('DELETE', '/checked');
                 this.items = this.items.filter((i) => !i.checked);

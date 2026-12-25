@@ -8,8 +8,12 @@
 {{-- Browser chrome tint, matched to the top bar in each scheme so the status
      bar and the app read as one surface. (It was a bright blue no screen in
      the app uses.) --}}
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1e293b" media="(prefers-color-scheme: dark)">
+@hasSection('hero')
+<meta name="theme-color" content="#f59e0b">
+@else
+<meta name="theme-color" content="#f4f4f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
+@endif
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">

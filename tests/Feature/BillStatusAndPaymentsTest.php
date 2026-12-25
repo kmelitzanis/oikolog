@@ -78,8 +78,6 @@ class BillStatusAndPaymentsTest extends TestCase
         $this->assertStringNotContainsString('· EUR 69.44', $html);
         $this->assertStringContainsString('69.44', $html);
         $this->assertStringContainsString('of 92.60', $html);
-        // …and it is tinted rather than the usual white.
-        $this->assertStringContainsString('text-lime-600 dark:text-lime-400', $html);
     }
 
     public function test_a_settled_bill_reads_as_paid_but_can_take_another_payment(): void
@@ -442,7 +440,7 @@ class BillStatusAndPaymentsTest extends TestCase
 
         $this->actingAs($user)->get(route('dashboard'))->assertOk()
             ->assertDontSee(__('messages.in_days', ['days' => -10]))
-            ->assertSee(__('messages.overdue_by', ['days' => 10]));
+            ->assertSee(__('messages.expired_on', ['date' => now()->subDays(10)->translatedFormat('j M')]));
     }
 
     public function test_a_payment_closing_partial_ones_is_marked_as_the_final_instalment(): void
@@ -461,8 +459,7 @@ class BillStatusAndPaymentsTest extends TestCase
         $html = $this->actingAs($user)->get(route('bills.show', $bill))->assertOk()->getContent();
 
         $this->assertSame(1, substr_count($html, __('messages.payment_settles_partial')));
-        $this->assertStringContainsString('task_alt', $html);
         // The one-go payment keeps its green check.
-        $this->assertMatchesRegularExpression('/text-emerald-600[^"]*">\s*check\s*</', $html);
+        $this->assertMatchesRegularExpression('/text-emerald-700[^>]*><span[^>]*>\s*check\s*</', $html);
     }
 }

@@ -6,10 +6,50 @@
    toggle in the sidebar has no effect. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
+
+/* ─── Design tokens ─────────────────────────────────────────────────────────
+   One place decides how the whole app looks.
+
+   `slate` and `gray` keep their Tailwind names but are the app's own neutral
+   anthracite, without the blue. The mid steps are darker (light theme) and
+   lighter (dark theme) than Tailwind's, so quiet text still reads at 4.5:1.
+   The brand colour is amber-500, and what sits on it is always slate-900. */
+@theme {
+    --color-gray-50: #f7f7f6;
+    --color-gray-100: #f0f0ee;
+    --color-gray-200: #e3e3e1;
+    --color-gray-300: #c9cacf;
+    --color-gray-400: #696a71;
+    --color-gray-500: #5f6066;
+    --color-gray-600: #4a4b51;
+    --color-gray-700: #3c3d42;
+    --color-gray-800: #2a2b30;
+    --color-gray-900: #17181b;
+    --color-gray-950: #0c0c0e;
+
+    --color-slate-50: #f7f7f6;
+    --color-slate-100: #f0f0ee;
+    --color-slate-200: #e4e4e7;
+    --color-slate-300: #d0d0d5;
+    --color-slate-400: #adaeb5;
+    --color-slate-500: #9b9ca4;
+    --color-slate-600: #44464d;
+    --color-slate-700: #2b2c31;
+    --color-slate-800: #1c1d21;
+    --color-slate-900: #17181b;
+    --color-slate-950: #0c0c0e;
+
+    --color-amber-400: #fbb034;
+    --color-amber-500: #f59e0b;
+
+    --radius-lg: 0.75rem;
+    --radius-xl: 1rem;
+    --radius-2xl: 1.25rem;
+    --radius-3xl: 1.75rem;
+}
 
 @layer base {
     :root {
@@ -30,10 +70,12 @@
         -webkit-text-size-adjust: 100%;
     }
 
-    /* Preserve the exact dark-mode base colors from the original CSS */
-    .dark body {
-        background-color: #0f172a;
-        color: #e2e8f0;
+    button:not(:disabled), [role='button'], summary {
+        cursor: pointer;
+    }
+    :focus-visible {
+        outline: 2px solid var(--color-amber-500);
+        outline-offset: 2px;
     }
 }
 
@@ -60,18 +102,40 @@ html, body {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: #d1d5db;
+    background: #c9cacf;
     border-radius: 9999px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-    background: #4b5563;
+    background: #44464d;
 }
 
-/* ─── Dark mode base ─────────────────────────────────────────────────────── */
+/* ─── Page ground ────────────────────────────────────────────────────────── */
+body {
+    background-color: #f4f4f3;
+    color: #17181b;
+}
+
 .dark body {
-    background-color: #0f172a;
-    color: #e2e8f0;
+    background-color: #121316;
+    color: #e4e4e7;
+}
+
+/* Screens that open with the amber hero sit on plain white on a phone, with
+   grey tiles; from lg up they use the same grey ground and white cards as
+   everything else. */
+@media (width < 64rem) {
+    html:not(.dark) body.has-hero:not(.grey) {
+        background-color: #ffffff;
+    }
+}
+
+/* Whatever the last page scrolled to must clear the floating tab bar. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
 /* ─── Theme transition ───────────────────────────────────────────────────── */
@@ -87,22 +151,62 @@ html, body {
 }
 
 /* ── Date picker (flatpickr) ────────────────────────────────────────────────
-   Amber selection to match the app; slate surfaces in dark mode. */
+   Amber selection to match the app; anthracite surfaces in dark mode. */
 .flatpickr-calendar { border-radius: 16px; font-family: inherit; }
 .flatpickr-day.selected, .flatpickr-day.selected:hover,
-.flatpickr-day.today.selected { background: #f59e0b; border-color: #f59e0b; color: #0f172a; }
+.flatpickr-day.today.selected { background: #f59e0b; border-color: #f59e0b; color: #17181b; }
 .flatpickr-day.today { border-color: #f59e0b; }
-.dark .flatpickr-calendar { background: #1e293b; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
-.dark .flatpickr-calendar.arrowTop::after { border-bottom-color: #1e293b; }
-.dark .flatpickr-calendar.arrowBottom::after { border-top-color: #1e293b; }
+.dark .flatpickr-calendar { background: #1c1d21; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.dark .flatpickr-calendar.arrowTop::after { border-bottom-color: #1c1d21; }
+.dark .flatpickr-calendar.arrowBottom::after { border-top-color: #1c1d21; }
 .dark .flatpickr-months .flatpickr-month,
 .dark .flatpickr-current-month .flatpickr-monthDropdown-months,
 .dark .flatpickr-weekday,
-.dark .flatpickr-day { color: #e2e8f0; fill: #e2e8f0; background: transparent; }
+.dark .flatpickr-day { color: #e4e4e7; fill: #e4e4e7; background: transparent; }
 .dark .flatpickr-months .flatpickr-prev-month svg,
-.dark .flatpickr-months .flatpickr-next-month svg { fill: #e2e8f0; }
-.dark .flatpickr-day:hover, .dark .flatpickr-day:focus { background: #334155; border-color: #334155; }
+.dark .flatpickr-months .flatpickr-next-month svg { fill: #e4e4e7; }
+.dark .flatpickr-day:hover, .dark .flatpickr-day:focus { background: #2b2c31; border-color: #2b2c31; }
 .dark .flatpickr-day.flatpickr-disabled,
-.dark .flatpickr-day.prevMonthDay, .dark .flatpickr-day.nextMonthDay { color: #64748b; }
-.dark .flatpickr-current-month .flatpickr-monthDropdown-months option { background: #1e293b; }
+.dark .flatpickr-day.prevMonthDay, .dark .flatpickr-day.nextMonthDay { color: #75767d; }
+.dark .flatpickr-current-month .flatpickr-monthDropdown-months option { background: #1c1d21; }
 
+
+/* An open sheet holds the page behind it still. */
+body:has([data-sheet-open]) { overflow: hidden; }
+
+/* Switches: a checkbox drawn as the app's own toggle. */
+@utility switch {
+    appearance: none;
+    flex: none;
+    width: 3.25rem;
+    height: 2rem;
+    border-radius: 999px;
+    background-color: #8f9097;
+    background-image: radial-gradient(circle at center, #fff 0.75rem, transparent 0.8rem);
+    background-size: 2rem 2rem;
+    background-repeat: no-repeat;
+    background-position: left center;
+    transition: background-position 0.18s, background-color 0.18s;
+    cursor: pointer;
+    &:checked {
+        background-color: var(--color-gray-900);
+        background-position: right center;
+    }
+    .dark &:checked {
+        background-color: var(--color-amber-500);
+        background-image: radial-gradient(circle at center, #17181b 0.75rem, transparent 0.8rem);
+    }
+}
+
+/* Ticks that are not switches. */
+input[type='checkbox']:not(.switch), input[type='radio'] { accent-color: var(--color-amber-500); }
+
+/* The browser's own arrow sticks to the edge of a rounded field. */
+select:not(.appearance-none) {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2385868d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 1.125rem;
+}

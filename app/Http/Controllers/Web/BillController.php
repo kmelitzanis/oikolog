@@ -24,7 +24,7 @@ class BillController extends Controller
         $user  = $request->user();
         // Only the latest payment is shown per row; loading every bill's whole
         // history for it grew with every month the app was used.
-        $query = Bill::with(['category', 'provider', 'latestPayment.account'])
+        $query = Bill::with(['category', 'provider', 'latestPayment.account', 'recentPayments'])
             ->forUser($user)
             ->orderBy('next_due_date');
 
@@ -37,10 +37,10 @@ class BillController extends Controller
         if ($request->filled('frequency')) {
             $query->where('frequency', $request->frequency);
         }
-        // The page opens on this month: the full list is rarely what someone
-        // came for. "all" is now an explicit value rather than an absent one,
-        // so the pills can tell "no filter chosen yet" from "show me all".
-        $status = (string) $request->input('status', 'this_month');
+        // Everything opens at once, grouped by when it is due: what is paid
+        // and what is months away starts folded, so nothing has to be looked
+        // for in another filter.
+        $status = (string) $request->input('status', 'all');
 
         match ($status) {
             'active'     => $query->where('is_active', true),
@@ -55,20 +55,8 @@ class BillController extends Controller
             default      => null,
         };
 
-        $bills = $query->paginate(50);
-
-        // Group the page by urgency, keeping the due-date order inside each
-        // group. Sorting here rather than in SQL because `status()` is derived
-        // from partial payments and today's date, neither of which is a column.
-        $bills->setCollection(
-            $bills->getCollection()
-                ->sortBy([
-                    fn(Bill $a, Bill $b) => $a->statusRank() <=> $b->statusRank(),
-                    fn(Bill $a, Bill $b) => ($a->next_due_date?->timestamp ?? PHP_INT_MAX)
-                        <=> ($b->next_due_date?->timestamp ?? PHP_INT_MAX),
-                ])
-                ->values()
-        );
+        $bills = $query->get();
+        $groups = $this->grouped($bills);
 
         // Counts for the filter pills — computed off the unfiltered set so the
         // pills keep showing the full picture while a filter is applied.
@@ -80,30 +68,19 @@ class BillController extends Controller
             'shared'     => $all->where('is_shared', true)->count(),
         ];
 
-        return view('bills.index', compact('bills', 'billCounts', 'status'));
+        return view('bills.index', compact('bills', 'groups', 'billCounts', 'status') + $this->formData());
     }
 
     public function create()
     {
-        $categories = Category::visibleTo(request()->user())->orderBy('name')->get();
-        $providers = Provider::with('categories')->orderBy('name')->get()
-            ->map(fn($p) => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'logo_url' => $p->logo_url,
-                'category_ids' => $p->categories->pluck('id')->all(),
-            ]);
-        $accounts = Account::forUser(request()->user())->active()->orderBy('name')->get();
-
-        $vehicles = $this->vehicles();
-
-        return view('bills.form', compact('categories', 'providers', 'accounts', 'vehicles'));
+        return view('bills.form', $this->formData());
     }
 
     public function store(Request $request)
     {
         // Files are handled on their own below, not mass-assigned.
         $data = Arr::except($request->validate($this->billRules($request)), ['receipts']);
+        $data['amount'] ??= 0;
         $data['vehicle_id'] = $this->keepVehicleFor($data);
 
         $bill = Bill::create([
@@ -135,12 +112,6 @@ class BillController extends Controller
         $bill->setRelation('payments', $payments);
 
         return view('bills.show', compact('bill', 'payments'));
-    }
-
-    // Calendar view
-    public function calendar()
-    {
-        return view('calendar.index');
     }
 
     // Events for the calendar — returns bills + incomes
@@ -186,10 +157,9 @@ class BillController extends Controller
                     $isPaid    => '#10b981',
                     $isOverdue => '#ef4444',
                     $isSoon    => '#f97316',
-                    // The same blue as the list's "upcoming" group and the
-                    // legend; a category colour here read as a status (a red
+                    // Neutral, like anything simply on its way; a category colour here read as a status (a red
                     // "Rent" dot looked overdue).
-                    default    => '#60a5fa',
+                    default    => '#75767d',
                 };
 
                 $billEvents->push([
@@ -201,7 +171,10 @@ class BillController extends Controller
                     'color' => $color,
                     'extendedProps' => [
                         'type' => 'bill',
-                        'amount' => $b->currency_code . ' ' . number_format($b->periodAmount(), 2),
+                        'amount' => money($b->periodAmount(), $b->currency_code),
+                        'value' => round($b->periodAmount(), 2),
+                        'icon' => $b->category?->icon,
+                        'state' => __('messages.' . ($isPaid ? 'paid' : ($isOverdue ? 'legend_expired_one' : 'state_coming'))),
                         'overdue' => $isOverdue,
                         'paid' => $isPaid,
                         'soon' => $isSoon,
@@ -227,7 +200,9 @@ class BillController extends Controller
                 'color' => '#10b981',
                 'extendedProps' => [
                     'type' => 'income',
-                    'amount' => $i->currency_code . ' ' . number_format($i->amount, 2),
+                    'value' => (float) $i->amount,
+                    'state' => __('messages.income_singular'),
+                    'amount' => money($i->amount, $i->currency_code),
                 ],
             ];
         });
@@ -272,19 +247,8 @@ class BillController extends Controller
     public function edit(Bill $bill)
     {
         $this->authorizeEdit($bill);
-        $categories = Category::visibleTo(request()->user())->orderBy('name')->get();
-        $providers = Provider::with('categories')->orderBy('name')->get()
-            ->map(fn($p) => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'logo_url' => $p->logo_url,
-                'category_ids' => $p->categories->pluck('id')->all(),
-            ]);
-        $accounts = Account::forUser(request()->user())->active()->orderBy('name')->get();
 
-        $vehicles = $this->vehicles();
-
-        return view('bills.form', compact('bill', 'categories', 'providers', 'accounts', 'vehicles'));
+        return view('bills.form', compact('bill') + $this->formData());
     }
 
     public function update(Request $request, Bill $bill)
@@ -293,6 +257,7 @@ class BillController extends Controller
 
         // Files are handled on their own below, not mass-assigned.
         $data = Arr::except($request->validate($this->billRules($request)), ['receipts']);
+        $data['amount'] ??= 0;
         $data['vehicle_id'] = $this->keepVehicleFor($data);
 
         $data['cost_varies'] = (bool)($data['cost_varies'] ?? false);
@@ -394,8 +359,8 @@ class BillController extends Controller
                 'current_amount'   => $amount,
                 'formatted'        => $amount === null
                     ? null
-                    : $bill->currency_code . ' ' . number_format($amount, 2),
-                'monthly_formatted' => number_format($bill->fresh()->monthlyEquivalent(), 2),
+                    : money($amount, $bill->currency_code),
+                'monthly_formatted' => num($bill->fresh()->monthlyEquivalent()),
             ]);
         }
 
@@ -408,7 +373,7 @@ class BillController extends Controller
 
         $data = $request->validate($payments->rules($request->user()));
 
-        [, $isPartial] = $payments->pay($bill, $request->user(), $data);
+        [$payment, $isPartial] = $payments->pay($bill, $request->user(), $data);
 
         if ($request->wantsJson() || $request->ajax()) {
             $bill->refresh();
@@ -421,16 +386,14 @@ class BillController extends Controller
             ]);
         }
 
-        $response = back()
-            ->with('success', __($isPartial ? 'messages.partial_payment_recorded' : 'messages.payment_recorded'));
-
-        // `undo_route` drives the toast's Undo action. Undo is offered only on
-        // the bill's own page — from the list it was too easy to hit by mistake.
-        if (strtok(url()->previous(), '?') === route('bills.show', $bill)) {
-            $response->with('undo_route', route('bills.unpay', $bill));
-        }
-
-        return $response;
+        // The toast says what was recorded and offers to take it back.
+        return back()
+            ->with('success', $bill->name . ', ' . money($payment->amount, $payment->currency_code))
+            ->with('toast_note', collect([
+                $isPartial ? __('messages.partial_short') : null,
+                $payment->account ? __('messages.toast_wallet', ['name' => $payment->account->name]) : null,
+            ])->filter()->join(' · ') ?: __('messages.payment_recorded'))
+            ->with('undo_route', route('bills.unpay', $bill));
     }
 
     public function undoLastPayment(Bill $bill, BillPayments $payments)
@@ -441,7 +404,7 @@ class BillController extends Controller
 
         if (!$lastPayment) {
             if (request()->wantsJson() || request()->ajax()) {
-                return response()->json(['status' => 'none', 'message' => 'No payment to undo.'], 422);
+                return response()->json(['status' => 'none', 'message' => __('messages.nothing_to_undo')], 422);
             }
             return back()->with('error', __('messages.no_payment_to_undo'));
         }
@@ -548,7 +511,8 @@ class BillController extends Controller
                     $fail(__('messages.invalid_selection'));
                 }
             }],
-            'amount'             => ['required', 'numeric', 'min:0', 'max:99999999'],
+            // A bill that varies may be saved without an estimate.
+            'amount'             => ['nullable', 'required_unless:cost_varies,1', 'numeric', 'min:0', 'max:99999999'],
             'cost_varies'        => ['nullable', 'boolean'],
             // Optional: the total still owed on a loan or a card.
             'debt_remaining'     => ['nullable', 'numeric', 'min:0', 'max:99999999'],
@@ -584,6 +548,67 @@ class BillController extends Controller
     }
 
     /** The user's vehicles, for the bill form's "which car" field. */
+    /**
+     * The list as it is read: late, by the month's end, then paid, later and
+     * finished. Each with what it adds up to.
+     */
+    private function grouped($bills): array
+    {
+        $monthEnd = Carbon::now()->endOfMonth();
+        $monthStart = Carbon::now()->startOfMonth();
+
+        $sorted = $bills->groupBy(function (Bill $b) use ($monthEnd) {
+            $days = $b->daysUntilDue();
+
+            return match (true) {
+                ! $b->is_active || $b->isFinished() => 'done',
+                $b->isCurrentCyclePaid() => $b->last_paid_date?->isCurrentMonth() ? 'paid' : 'later',
+                $days !== null && $days < 0 => 'late',
+                $b->next_due_date === null || $b->next_due_date->lte($monthEnd) || $b->needsAttention() => 'month',
+                default => 'later',
+            };
+        });
+        // A one-off paid this month is news; one paid last spring is history.
+        [$fresh, $old] = ($sorted['done'] ?? collect())->partition(
+            fn (Bill $b) => $b->latestPayment?->paid_at?->gte($monthStart) && $b->isFinished()
+        );
+        $sorted['paid'] = ($sorted['paid'] ?? collect())->concat($fresh)->sortByDesc('last_paid_date')->values();
+        $sorted['done'] = $old->values();
+
+        return collect(['late', 'month', 'paid', 'later', 'done'])
+            ->mapWithKeys(fn ($key) => [$key => [
+                'bills' => $list = $sorted[$key] ?? collect(),
+                'sum'   => round((float) $list->sum(fn (Bill $b) => match ($key) {
+                    'paid'  => (float) $b->latestPayment?->amount,
+                    'done'  => 0.0,
+                    'later' => $b->periodAmount(),
+                    default => $b->amountDueNow(),
+                }), 2),
+                'folded' => ! in_array($key, ['late', 'month'], true),
+            ]])
+            ->filter(fn ($group) => $group['bills']->isNotEmpty())
+            ->all();
+    }
+
+    /** What the bill form chooses from; the list page shows the form too. */
+    private function formData(): array
+    {
+        $user = request()->user();
+
+        return [
+            'categories' => Category::visibleTo($user)->orderBy('name')->get(),
+            'providers'  => Provider::with('categories')->orderBy('name')->get()
+                ->map(fn ($p) => [
+                    'id' => $p->id,
+                    'name' => $p->name,
+                    'logo_url' => $p->logo_url,
+                    'category_ids' => $p->categories->pluck('id')->all(),
+                ]),
+            'accounts'   => Account::forUser($user)->active()->orderBy('name')->get(),
+            'vehicles'   => $this->vehicles(),
+        ];
+    }
+
     private function vehicles()
     {
         return Vehicle::forUser(request()->user())->active()->orderBy('name')->get(['id', 'name', 'plate']);

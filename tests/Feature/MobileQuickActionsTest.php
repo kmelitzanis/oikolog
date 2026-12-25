@@ -42,9 +42,10 @@ class MobileQuickActionsTest extends TestCase
 
         $this->actingAs($user)->get(route('dashboard'))
             ->assertOk()
-            ->assertSee(route('expenses.create'), false)
+            ->assertSee('action="' . route('expenses.store') . '"', false)
             ->assertSee(route('income.receive', Income::first()), false)
-            ->assertSee(route('vehicles.show', ['vehicle' => $car, 'add' => 'fuel']), false)
+            ->assertSee('Toyota Yaris')
+            ->assertSee('name="litres"', false)
             ->assertSee(__('messages.nav_home'));
     }
 
@@ -55,10 +56,10 @@ class MobileQuickActionsTest extends TestCase
 
         $this->actingAs($user)->get(route('vehicles.show', ['vehicle' => $car, 'add' => 'fuel']))
             ->assertOk()
-            ->assertSee("adding: 'fuel'", false);
+            ->assertSee('x-init="setTimeout(() => $dispatch(\'fuel-for\'', false);
 
         $this->actingAs($user)->get(route('vehicles.show', $car))
             ->assertOk()
-            ->assertSee('adding: null', false);
+            ->assertDontSee('x-init="setTimeout(() => $dispatch(\'fuel-for\'', false);
     }
 }

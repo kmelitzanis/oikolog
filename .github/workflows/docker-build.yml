@@ -24,9 +24,9 @@ jobs:
         with:
           fetch-depth: 0   # needs the tags to find the last version
 
-      # Every push to master is a release: take the highest vX.Y.Z tag, bump
-      # the patch and tag this commit. Bump minor/major by pushing a tag by hand
-      # (e.g. v1.1.0); the next build continues from it.
+      # Every push to master is a release. A version at the top of CHANGELOG.md
+      # that has no tag yet is the one released (this is how a minor or major
+      # bump is made); otherwise take the highest vX.Y.Z tag and bump the patch.
       - name: Bump version
         id: version
         env:
@@ -40,10 +40,14 @@ jobs:
             echo "version=$v" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          noted=$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | head -n1)
           last=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
           last=${last:-v0.0.0}
           IFS=. read -r major minor patch <<< "${last#v}"
           next="$major.$minor.$((patch + 1))"
+          if [ -n "$noted" ] && ! git rev-parse -q --verify "refs/tags/v$noted" >/dev/null; then
+            next="$noted"
+          fi
           git tag "v$next"
           git push origin "v$next"
           echo "version=$next" >> "$GITHUB_OUTPUT"
@@ -75,3 +79,14 @@ jobs:
             ${{ inputs.version == '' && 'kostasmel/oikolog-app:latest' || '' }}
             ${{ inputs.version == '' && format('kostasmel/oikolog-app:{0}', github.sha) || '' }}
 
+      # The notes come from the changelog. A patch without an entry gets none.
+      - name: Publish the release notes
+        if: inputs.version == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '/^## /{on=($2==v); next} on' CHANGELOG.md > /tmp/notes.md
+          if grep -q '[^[:space:]]' /tmp/notes.md; then
+            gh release create "v$VERSION" --verify-tag --title "Oikolog $VERSION" --notes-file /tmp/notes.md
+          fi

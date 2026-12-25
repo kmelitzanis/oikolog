@@ -15,23 +15,24 @@
 ])
 @php
     $variantClass = match ($variant) {
-        'success' => 'bg-emerald-600 hover:bg-emerald-700 text-white border border-transparent',
-        'danger'  => 'bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 border border-transparent',
-        'ghost'   => 'bg-gray-100 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 text-gray-700 dark:text-slate-300 border border-transparent',
-        'outline' => 'bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700',
-        // Amber carries slate ink, never white — #f59e0b is far too light for
+        // Anthracite: the choice that is not the page's main one.
+        'dark', 'success' => 'bg-slate-900 hover:bg-slate-700 text-white dark:bg-white dark:hover:bg-slate-200 dark:text-slate-900',
+        'danger'  => 'bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-700 dark:text-red-300',
+        'ghost'   => 'bg-gray-100 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 text-gray-900 dark:text-white',
+        'outline' => 'bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-900 dark:text-white',
+        // Amber carries anthracite ink, never white: it is far too light for
         // white text to clear contrast.
-        default   => 'bg-amber-500 hover:bg-amber-400 text-slate-900 border border-transparent shadow-sm shadow-amber-500/30',
+        default   => 'bg-amber-500 hover:bg-amber-400 text-slate-900',
     };
 
     $sizeClass = match ($size) {
-        'sm' => 'px-3 py-1.5 text-xs rounded-lg gap-1',
-        'lg' => 'px-5 py-3 text-sm rounded-xl gap-2',
-        default => 'px-4 py-2.5 text-sm rounded-xl gap-2',
+        'sm' => 'min-h-9 px-3.5 text-[0.8125rem] gap-1',
+        'lg' => 'min-h-14 px-6 text-base gap-2',
+        default => 'min-h-11 px-5 py-2 text-[0.9375rem] gap-1.5',
     };
 
     $classes = [
-        'inline-flex items-center justify-center font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:pointer-events-none',
+        'inline-flex items-center justify-center rounded-full font-medium transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:pointer-events-none',
         $variantClass,
         $sizeClass,
         'w-full' => $block,

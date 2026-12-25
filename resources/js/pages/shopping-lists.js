@@ -11,7 +11,6 @@ window.shoppingListsApp = function (labels = {}) {
         lists: [],
         loading: false,
         saving: false,
-        createModalOpen: false,
         searchQuery: '',
         editingList: null,
         form: {},
@@ -47,14 +46,10 @@ window.shoppingListsApp = function (labels = {}) {
         },
 
         pendingOf(list) { return (list.items_count || 0) - (list.checked_items_count || 0); },
-        /** Four lines fit: the fourth gives way to "and n more" when needed. */
-        previewOf(list) { return list.preview.slice(0, this.pendingOf(list) > 4 ? 3 : 4); },
-        moreOf(list) { return this.pendingOf(list) - this.previewOf(list).length; },
-
         openCreate() {
             this.editingList = null;
             this.form = { name: '', description: '', ...(this.hasFamily ? { is_shared: true } : {}) };
-            this.createModalOpen = true;
+            this.$dispatch('open-sheet', 'list-form');
         },
         openEdit(list) {
             this.editingList = list;
@@ -62,7 +57,7 @@ window.shoppingListsApp = function (labels = {}) {
                 name: list.name, description: list.description,
                 ...(list.owned && this.hasFamily ? { is_shared: list.is_shared } : {}),
             };
-            this.createModalOpen = true;
+            this.$dispatch('open-sheet', 'list-form');
         },
 
         async saveList() {
@@ -83,28 +78,29 @@ window.shoppingListsApp = function (labels = {}) {
 
                 if (!res.ok) {
                     const error = await res.json();
-                    alert(error.message || this.failedLabel);
+                    window.toast(error.message || this.failedLabel, { error: true });
                     this.saving = false;
                     return;
                 }
 
                 this.saving = false;
-                this.createModalOpen = false;
+                this.$dispatch('close-sheets');
                 this.editingList = null;
                 this.form = {};
                 await this.loadLists();
             } catch (err) {
-                alert(this.failedLabel);
+                window.toast(this.failedLabel, { error: true });
                 this.saving = false;
             }
         },
 
         async deleteList(id) {
-            if (!confirm(this.confirmLabel)) return;
+            if (!(await window.askConfirm(this.confirmLabel))) return;
             await fetch(`/api/shopping-lists/${id}`, {
                 method: 'DELETE',
                 headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
             });
+            this.$dispatch('close-sheets');
             await this.loadLists();
         },
     };

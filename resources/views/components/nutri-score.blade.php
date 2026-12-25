@@ -20,25 +20,25 @@
     // The official Nutri-Score ramp: dark green through to red.
     $tones = [
         'a' => 'bg-[#038141] text-white',
-        'b' => 'bg-[#85bb2f] text-white',
+        'b' => 'bg-[#85bb2f] text-slate-900',
         'c' => 'bg-[#fecb02] text-slate-900',
-        'd' => 'bg-[#ee8100] text-white',
+        'd' => 'bg-[#ee8100] text-slate-900',
         'e' => 'bg-[#e63e11] text-white',
     ];
     $sizes = [
-        'sm' => 'w-6 h-6 text-[0.72rem] rounded-md',
-        'md' => 'w-8 h-8 text-sm rounded-lg',
-        'lg' => 'w-12 h-12 text-xl rounded-xl',
+        'sm' => 'w-6 h-6 text-xs rounded-full',
+        'md' => 'w-8 h-8 text-sm rounded-full',
+        'lg' => 'w-12 h-12 text-xl rounded-full',
     ];
-    $tone = $known ? $tones[$g] : 'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-slate-500';
+    $tone = $known ? $tones[$g] : 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400';
 @endphp
 <span {{ $attributes->class(['inline-flex items-center gap-2']) }}>
-    <span class="{{ $sizes[$size] ?? $sizes['sm'] }} {{ $tone }} inline-flex items-center justify-center font-extrabold shrink-0 uppercase"
+    <span class="{{ $sizes[$size] ?? $sizes['sm'] }} {{ $tone }} inline-flex items-center justify-center font-medium shrink-0 uppercase"
           title="{{ $known ? __('messages.nutri_score') . ' ' . strtoupper($g) : __('messages.nutri_score_unknown') }}">
-        {{ $known ? strtoupper($g) : '—' }}
+        {{ $known ? strtoupper($g) : '?' }}
     </span>
     @if($label)
-        <span class="text-xs text-gray-500 dark:text-slate-400">
+        <span class="text-sm text-gray-500 dark:text-slate-400">
             {{ $known ? __('messages.nutri_score_' . $g) : __('messages.nutri_score_unknown') }}
         </span>
     @endif

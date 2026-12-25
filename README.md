@@ -17,8 +17,12 @@
 
 <p align="center">
   <a href="https://buymeacoffee.com/kostasmel">
-    <img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=kostasmel&button_colour=FFDD00&font_colour=0f172a&font_family=Cookie&outline_colour=0f172a&coffee_colour=ffffff" height="42" alt="Buy me a coffee">
+    <img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=kostasmel&button_colour=FFDD00&font_colour=17181b&font_family=Cookie&outline_colour=17181b&coffee_colour=ffffff" height="42" alt="Buy me a coffee">
   </a>
+</p>
+
+<p align="center">
+  <a href="https://kmelitzanis.github.io/oikolog/"><img src="site/screenshots/dashboard.webp" width="860" alt="The home page: bills to pay, spending this month, income and what is left"></a>
 </p>
 
 ---
@@ -36,17 +40,19 @@ family. Around that sits the day-to-day: shopping lists, and recipes whose ingre
 - Bills with a variable amount ("cost varies"): enter the real figure at payment time
 - **Debt tracking** for loans and credit cards: a bill carries the total still owed, each payment draws it
   down, the last instalment is capped at whatever is left, and the bill retires itself once cleared
-- Accounts you define yourself, with transfers between them and balances derived from a ledger rather than
+- Wallets you define yourself (bank accounts, cash, spending wallets), with transfers between them and balances derived from a ledger rather than
   stored, so they cannot drift out of step with the history
 - Income sources with expected dates, and a month-to-date "received" view
 - **Purchases** for everyday spending with no bill behind it (groceries, clothes, presents), by category and month,
   each withdrawn from the account it was paid from
-- Dashboard: a summary of the month (spent so far, bills paid and left, purchases, income received), what needs
-  attention now, six-month trend and spend by category
-- Month overview: the month as a countdown line, showing what is left to pay
-- Calendar with per-day status indicators (overdue / due soon / paid / upcoming)
+- Home page: what has to be paid now, what you spent this month, income still to come and what is left
+- Bills grouped as late, due by the end of the month, paid and later, each paid with one tap and undone with another
+- Calendar with the total of each day, coloured by state
+- Reports for any period, by month and by category, with an Excel export
+- Search across bills, purchases, income, wallets, lists, recipes and vehicles from any page
 - Receipts and attachments on any bill (photos or PDFs), stored privately and shown only to people who can see the bill
-- Optional mailbox scanning (configured under `/settings`) that reads provider invoices over IMAP and proposes an
+- Optional mailbox scanning (Gmail, Yahoo, Outlook / Microsoft 365 or your own Exchange server, connected in
+  Settings) that reads provider invoices over IMAP and proposes an
   amount for you to accept. It is read-only and never writes a figure to a bill on its own
 
 **Household**
@@ -69,11 +75,11 @@ family. Around that sits the day-to-day: shopping lists, and recipes whose ingre
 
 **Platform**
 
-- Installable PWA with offline fallback, a service worker and web push notifications
+- Installable PWA with offline fallback
 - Greek and English throughout, with database-backed translation overrides you can edit in the UI
 - Two-factor authentication (TOTP) with QR enrolment
 - Role-based admin area for categories, providers, products and users
-- Light and dark themes
+- Light and dark themes, or whichever the device is using
 
 ## Tech stack
 
@@ -85,10 +91,9 @@ family. Around that sits the day-to-day: shopping lists, and recipes whose ingre
 | Auth     | Laravel Sanctum, `pragmarx/google2fa` for TOTP            |
 | Roles    | `spatie/laravel-permission`                               |
 | Media    | `spatie/laravel-medialibrary`, `intervention/image`       |
-| Push     | `minishlink/web-push` (VAPID)                             |
 | Mail     | `webklex/php-imap` for invoice scanning                   |
 | Barcodes | Native `BarcodeDetector`, ZXing fallback, Open Food Facts |
-| Calendar | FullCalendar                                              |
+| Charts   | ApexCharts                                                |
 | Testing  | Pest / PHPUnit                                            |
 
 ## Getting started
@@ -159,13 +164,12 @@ skip them. See [README.DOCKER.md](README.DOCKER.md) for NAS deployment.
 
 ## Releases
 
-Every push to `master` builds the Docker image in GitHub Actions and tags it with the next patch version: the
-workflow takes the highest `vX.Y.Z` git tag, bumps the patch, pushes the new tag and publishes
-`kostasmel/oikolog-app:<version>` alongside `latest`. To bump the minor or major version, push a tag by hand
-(e.g. `git tag v1.1.0 && git push origin v1.1.0`); the next build continues from it.
+Every push to `master` builds the Docker image in GitHub Actions and publishes `kostasmel/oikolog-app:<version>`
+alongside `latest`. The version comes from the top entry of [CHANGELOG.md](CHANGELOG.md) when it has no tag yet, and
+its notes become a GitHub release. Without a new entry the workflow takes the highest `vX.Y.Z` tag and bumps the patch.
 
 An existing version can be rebuilt from the Actions tab (**Run workflow**, enter the version). That rebuild creates
-no new tag and does not move `latest`. The running version is shown under the user card in the sidebar
+no new tag and does not move `latest`. The running version is shown at the bottom of Settings
 (`config('app.version')`, `dev` outside Docker).
 
 ## Development
@@ -188,7 +192,6 @@ Useful commands:
 | `php artisan admin:reset-password` | Reset the admin password (prints a generated one unless `--password` is given)  |
 | `php artisan bills:realign`        | Snap drifted `next_due_date`s back onto their schedule (`--dry-run` to preview). Run it once after upgrading if bills due on the 29th–31st had slipped to the start of the next month |
 | `php artisan bills:scan-mail`      | Read configured mailboxes and queue amount suggestions                          |
-| `php artisan push:vapid`           | Generate the VAPID keypair for web push                                         |
 | `php artisan products:prune`       | Drop catalogue entries nothing references (`--dry-run` to preview)              |
 | `php artisan recipes:prune-images` | Delete recipe images abandoned by unfinished uploads                            |
 
@@ -205,7 +208,7 @@ entry; without it the app works fine, but mailboxes go unscanned and orphaned fi
 ### Invoice mail with Outlook
 
 Outlook.com / Hotmail and Microsoft 365 refuse every password over IMAP, so those mailboxes connect with
-**Connect with Microsoft** in Settings (OAuth). The button appears once the app is registered in Azure:
+**Outlook, Hotmail, Microsoft 365** in Settings (OAuth). It works once the app is registered in Azure:
 
 1. [portal.azure.com](https://portal.azure.com) → **App registrations** → **New registration**. Supported account
    types: *Accounts in any organizational directory and personal Microsoft accounts*. Redirect URI: platform **Web**,
@@ -221,7 +224,12 @@ MICROSOFT_CLIENT_ID=<Application (client) ID>
 MICROSOFT_CLIENT_SECRET=<secret value>
 ```
 
-Gmail does not need this: use an app password (2-Step Verification → App passwords) in the regular form.
+The other providers do not need this:
+
+- **Gmail** and **Yahoo** take an app password, created in the security settings of the account.
+- **Exchange** is for a company's own server: its address, your user name and your password. IMAP has to be turned on
+  there, on port 993 with TLS and a valid certificate, and the server has to be reachable from the internet. Mail on
+  Microsoft 365 goes through Outlook above.
 
 ### SparkyFitness
 
@@ -249,15 +257,6 @@ Endpoints, for anything else that speaks Mealie:
 | `GET /api/recipes/{slug}`                        | Bearer key    |
 | `GET /api/media/recipes/{id}/images/original.webp` | none, as in Mealie |
 
-### Push notifications
-
-Web push needs a VAPID keypair. Generate one and put it in `.env` as `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and
-`VAPID_SUBJECT` (a `mailto:` address). Like the camera, push requires HTTPS.
-
-```bash
-php artisan push:vapid
-```
-
 ### Translations
 
 Translations live in `resources/lang/{en,el}/messages.php`, and database entries override the files at runtime.
@@ -266,8 +265,9 @@ whose email matches `ADMIN_EMAIL` in `.env`.
 
 ### Visual design
 
-The UI runs on **amber-500 `#f59e0b` on slate**, with the status colours mapped 1:1 to bill state. Anything on an
-amber surface takes slate-900 ink, because amber is far too light to carry white text.
+The UI runs on **amber `#f59e0b` and anthracite `#17181b`** over a warm light ground (`#f4f4f3`), or near black in the
+dark theme. Red, amber and green are kept for the state of a bill. Anything on an amber surface takes anthracite ink,
+because amber is far too light to carry white text. The tokens are in `resources/css/app.css`.
 
 The logo is the "beam stack": there is no separate icon mark, the wordmark *is* the logo, and the `l` of *log* is
 redrawn as four ledger beams of unequal length. It lives in `resources/views/components/logo.blade.php`, sized in

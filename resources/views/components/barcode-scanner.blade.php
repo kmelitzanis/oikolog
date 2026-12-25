@@ -33,9 +33,7 @@
          the browser knows whether it has a camera. --}}
     <button type="button" x-show="supported" @click="start()"
             title="{{ __('messages.barcode_scan_camera') }}"
-            class="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl
-                   bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400
-                   hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
+            class="w-12 h-12 shrink-0 flex items-center justify-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" aria-label="{{ __('messages.barcode_scan_camera') }}">
         <span class="material-icons-round">photo_camera</span>
     </button>
     @endif
@@ -46,7 +44,7 @@
         <div class="fixed inset-0 z-[60] bg-black flex flex-col">
 
             <div class="flex items-center justify-between p-4 text-white shrink-0">
-                <span class="font-semibold">{{ __('messages.barcode_scan_camera') }}</span>
+                <span class="font-medium">{{ __('messages.barcode_scan_camera') }}</span>
                 <button type="button" @click="stop()" class="p-2 -mr-2" aria-label="{{ __('messages.close') }}">
                     <span class="material-icons-round">close</span>
                 </button>

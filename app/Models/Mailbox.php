@@ -20,6 +20,20 @@ class Mailbox extends Model
 {
     use HasUlids;
 
+    /** What a mailbox can be connected to, in the order it is offered. */
+    public const PROVIDERS = [
+        'gmail'     => 'Gmail',
+        'yahoo'     => 'Yahoo',
+        'microsoft' => 'Outlook, Hotmail, Microsoft 365',
+        'exchange'  => 'Exchange',
+    ];
+
+    /** Fixed servers. An Exchange server is the only one the user names. */
+    public const HOSTS = [
+        'gmail' => 'imap.gmail.com',
+        'yahoo' => 'imap.mail.yahoo.com',
+    ];
+
     protected $fillable = [
         'user_id', 'host', 'port', 'encryption', 'auth_type', 'username', 'password',
         'oauth_refresh_token', 'oauth_access_token', 'oauth_expires_at',
@@ -44,6 +58,16 @@ class Mailbox extends Model
     public function usesMicrosoft(): bool
     {
         return $this->auth_type === 'microsoft';
+    }
+
+    public function provider(): string
+    {
+        return $this->usesMicrosoft() ? 'microsoft' : (array_search($this->host, self::HOSTS, true) ?: 'exchange');
+    }
+
+    public function providerName(): string
+    {
+        return $this->usesMicrosoft() ? 'Microsoft' : self::PROVIDERS[$this->provider()];
     }
 
     public function user(): BelongsTo

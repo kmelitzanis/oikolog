@@ -1,5 +1,5 @@
 {{--
-    Page header — title, optional sub-line, and a right-aligned actions slot.
+    Page header: title, optional sub-line, and a right-aligned actions slot.
 
     &lt;x-page-header :title="__('messages.recipes')" :subtitle="$count">
         &lt;x-slot:actions>
@@ -11,14 +11,14 @@
     'title' => '',
     'subtitle' => null,
 ])
-<div {{ $attributes->class(['flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6']) }}>
+<div {{ $attributes->class(['flex flex-wrap items-center justify-between gap-3 mb-5']) }}>
     <div class="min-w-0">
-        <h1 class="text-2xl font-extrabold text-gray-900 dark:text-white truncate">{{ $title }}</h1>
+        <h1 class="text-[1.75rem] lg:text-[2.5rem] leading-[1.1] font-normal tracking-[-0.045em] text-gray-900 dark:text-white">{{ $title }}</h1>
         @if($subtitle)
-            <p class="text-sm text-gray-400 dark:text-slate-500 mt-0.5">{{ $subtitle }}</p>
+            <p class="text-[0.9375rem] text-gray-500 dark:text-slate-400 mt-1">{{ $subtitle }}</p>
         @endif
     </div>
     @isset($actions)
-        <div class="flex items-center gap-2 shrink-0">{{ $actions }}</div>
+        <div class="flex items-center gap-2 min-w-0 max-sm:has-[form]:w-full">{{ $actions }}</div>
     @endisset
 </div>

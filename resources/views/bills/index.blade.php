@@ -1,457 +1,209 @@
 @extends('layouts.app')
 @section('title', __('messages.bills'))
+@section('hero', '1')
 
+{{--
+    Bills, list first: what is late, what is due by the month's end, and the
+    rest folded with its total. The calendar is the other half of a switch.
+--}}
 @section('content')
-
-    <div class="flex items-center justify-between mb-4 gap-4 flex-wrap"
-         x-data="billsPageCal()"
-         x-init="init()">
-        <h1 class="text-2xl font-extrabold text-gray-900 dark:text-white">{{ __('messages.bills') }}</h1>
-        <div class="flex items-center gap-2">
-            <button type="button"
-                    @click="calOpen = !calOpen"
-                    :class="calOpen ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600' : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-700'"
-                    class="inline-flex items-center gap-2 border rounded-xl px-4 py-2.5 text-sm font-medium transition">
-                <span class="material-icons-round text-base">calendar_month</span>
-                <span x-text="calOpen ? '{{ __('messages.hide_calendar') }}' : '{{ __('messages.show_calendar') }}'"></span>
-            </button>
-            <a href="{{ route('bills.create') }}"
-               class="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-900 text-sm font-semibold rounded-xl px-4 py-2.5 transition">
-                <span class="material-icons-round text-lg">add</span> {{ __('messages.add_bill') }}
-            </a>
-        </div>
-
-        {{-- Inline Calendar Panel --}}
-        <div x-show="calOpen" x-cloak
-             x-transition:enter="transition duration-200"
-             x-transition:enter-start="opacity-0 -translate-y-2"
-             x-transition:enter-end="opacity-100 translate-y-0"
-             x-transition:leave="transition duration-150"
-             x-transition:leave-start="opacity-100 translate-y-0"
-             x-transition:leave-end="opacity-0 -translate-y-2"
-             class="w-full mt-2">
-            {{-- Month grid modelled on the macOS Calendar app: a hairline lattice of
-                 uniform cells, day numbers in the top-right corner, and events as
-                 dot-and-label rows rather than colour blobs. --}}
-            <x-card flush class="overflow-hidden">
-                {{-- Toolbar --}}
-                <div class="flex items-center justify-between gap-4 px-4 sm:px-5 py-3">
-                    <h2 class="text-xl sm:text-2xl tracking-tight text-gray-900 dark:text-white">
-                        <span class="font-extrabold" x-text="monthName"></span>
-                        <span class="font-light text-gray-400 dark:text-slate-400" x-text="year"></span>
-                    </h2>
-                    <div class="flex items-center gap-2">
-                        <template x-if="loading">
-                            <span class="material-icons-round text-amber-400 animate-spin text-base">refresh</span>
-                        </template>
-                        {{-- Segmented ‹ · Today · › control, as in the reference app. --}}
-                        <div class="flex items-center rounded-xl border border-gray-200 dark:border-slate-600 overflow-hidden divide-x divide-gray-200 dark:divide-slate-600">
-                            <button @click="prevMonth()" aria-label="{{ __('messages.previous_month') }}"
-                                    class="w-8 h-8 flex items-center justify-center text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">
-                                <span class="material-icons-round text-lg">chevron_left</span>
-                            </button>
-                            <button @click="goToday()"
-                                    class="h-8 px-3 text-xs font-semibold text-gray-600 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 transition">
-                                {{ __('messages.today') }}
-                            </button>
-                            <button @click="nextMonth()" aria-label="{{ __('messages.next_month') }}"
-                                    class="w-8 h-8 flex items-center justify-center text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">
-                                <span class="material-icons-round text-lg">chevron_right</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- Weekday header --}}
-                <div class="grid grid-cols-7 border-y border-gray-200 dark:border-slate-700">
-                    {{-- Keyed by index: the short names repeat letters, and keying by
-                         the label made Alpine drop duplicates. --}}
-                    <template x-for="(d, i) in weekdayNames" :key="i">
-                        <div class="py-1.5 text-center text-[11px] font-semibold text-gray-400 dark:text-slate-400"
-                             x-text="d"></div>
-                    </template>
-                </div>
-
-                {{-- Day grid --}}
-                <div class="grid grid-cols-7">
-                    <template x-for="(cell, i) in calendarCells" :key="cell.date">
-                        <div :class="[
-                                cell.currentMonth ? '' : 'bg-gray-50/70 dark:bg-slate-900/40',
-                                i % 7 === 0 ? '' : 'border-l',
-                                i >= 7 ? 'border-t' : '',
-                             ]"
-                             class="relative min-h-[5.5rem] border-gray-100 dark:border-slate-700/70 px-1.5 pt-1 pb-1.5
-                                    flex flex-col gap-1 transition hover:bg-amber-50/40 dark:hover:bg-slate-700/30">
-
-                            {{-- Day number, top-right --}}
-                            <div class="flex items-center justify-end gap-1 leading-none">
-                                <span x-show="cell.monthLabel"
-                                      class="text-[11px] font-semibold"
-                                      :class="cell.currentMonth ? 'text-gray-500 dark:text-slate-300' : 'text-gray-300 dark:text-slate-600'"
-                                      x-text="cell.monthLabel"></span>
-                                <span :class="cell.isToday
-                                        ? 'bg-amber-500 text-slate-900 font-bold'
-                                        : (cell.currentMonth ? 'text-gray-600 dark:text-slate-200' : 'text-gray-300 dark:text-slate-600')"
-                                      class="min-w-[1.35rem] h-[1.35rem] px-1 inline-flex items-center justify-center rounded-full text-xs font-semibold"
-                                      x-text="cell.day"></span>
-                            </div>
-
-                            {{-- Events: at most three rows, then a "+N" overflow line --}}
-                            <div class="flex flex-col gap-0.5 min-w-0">
-                                <template x-for="ev in cell.events.slice(0, 3)" :key="ev.id">
-                                    <a :href="ev.url" :title="eventTitle(ev) + ' · ' + (ev.extendedProps?.amount ?? '')"
-                                       class="flex items-center gap-1 min-w-0 rounded-md px-1 py-px
-                                              hover:bg-gray-100 dark:hover:bg-slate-700 transition">
-                                        <span class="w-1.5 h-1.5 rounded-full shrink-0"
-                                              :style="`background-color: ${ev.color}`"></span>
-                                        <span class="truncate text-[11px] leading-tight text-gray-700 dark:text-slate-200"
-                                              :class="ev.extendedProps?.paid ? 'line-through opacity-60' : ''"
-                                              x-text="eventTitle(ev)"></span>
-                                    </a>
-                                </template>
-                                <template x-if="cell.events.length > 3">
-                                    <div class="px-1 text-[10px] font-semibold text-gray-400 dark:text-slate-500"
-                                         x-text="'+' + (cell.events.length - 3) + ' {{ __('messages.more') }}'"></div>
-                                </template>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-
-                {{-- Legend --}}
-                <div class="flex items-center gap-4 flex-wrap px-4 sm:px-5 py-2.5 border-t border-gray-200 dark:border-slate-700 text-[11px] font-medium text-gray-400 dark:text-slate-500">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> {{ __('messages.overdue') }}
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> {{ __('messages.due_soon') }}
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> {{ __('messages.paid') }}
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span> {{ __('messages.upcoming') }}
-                    </div>
-                </div>
-            </x-card>
-        </div>
-    </div>
-
-    {{-- Status pills — the design's primary cut of the list. Each is a link so
-         the current filter survives a reload and stays shareable; the selects
-         below narrow further. --}}
     @php
-        $statusPills = [
-            'this_month' => [__('messages.this_month'),      $billCounts['this_month']],
-            'overdue'    => [__('messages.overdue'),         $billCounts['overdue']],
-            'shared'     => [__('messages.shared'),          $billCounts['shared']],
-            'all'        => [__('messages.filter_all'),      $billCounts['all']],
+        $currency = auth()->user()->currency_code;
+        $left = ($groups['late']['sum'] ?? 0) + ($groups['month']['sum'] ?? 0);
+        $monthEnd = now()->endOfMonth();
+        $titles = [
+            'late'  => __('messages.legend_late'),
+            'month' => __('messages.until_date', ['date' => $monthEnd->translatedFormat('j F')]),
+            'paid'  => __('messages.group_paid_now'),
+            'later' => __('messages.group_later'),
+            'done'  => __('messages.group_done'),
         ];
+        $filtered = request()->hasAny(['search', 'category_id', 'frequency']) || $status !== 'all';
+        $filters = array_filter([request('category_id'), request('frequency'), $status !== 'all' ? $status : null]);
+        $seg = 'h-11 px-[18px] rounded-full text-[0.9375rem] font-medium flex items-center justify-center gap-1.5 transition';
+        $circle = 'shrink-0 w-12 h-12 rounded-full flex items-center justify-center';
     @endphp
-    <div class="flex flex-wrap items-center gap-2 mb-4">
-        @foreach($statusPills as $value => [$label, $count])
-            @php $isActive = $status === $value; @endphp
-            <a href="{{ route('bills.index', array_merge(request()->except('status', 'page'), ['status' => $value])) }}"
-               class="px-3.5 py-2 rounded-full text-[0.78rem] font-semibold transition
-                      {{ $isActive
-                          ? 'bg-amber-500 text-slate-900'
-                          : 'bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700' }}">
-                {{ $label }} · {{ $count }}
-            </a>
-        @endforeach
-    </div>
 
-    {{-- Filters --}}
-    <form method="GET" action="{{ route('bills.index') }}"
-          class="flex flex-wrap gap-3 mb-6" x-data>
-        {{-- Carry the chosen cut through the search/select form. --}}
-        <input type="hidden" name="status" value="{{ $status }}">
-        <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('messages.search') }}…"
-               class="flex-1 min-w-40 bg-white dark:bg-slate-800 dark:text-white border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-500/30 transition">
-        <select name="category_id" @change="$el.form.submit()"
-                class="bg-white dark:bg-slate-800 dark:text-white border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition">
-            <option value="">{{ __('messages.all_categories') }}</option>
-            @foreach(\App\Models\Category::visibleTo(auth()->user())->orderBy('name')->get() as $cat)
-                <option
-                    value="{{ $cat->id }}" {{ request('category_id') == $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
-            @endforeach
-        </select>
-        <select name="frequency" @change="$el.form.submit()"
-                class="bg-white dark:bg-slate-800 dark:text-white border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition">
-            <option value="">{{ __('messages.all_frequencies') }}</option>
-            @foreach([
-                'once'      => __('messages.once'),
-                'weekly'    => __('messages.weekly'),
-                'biweekly'  => __('messages.biweekly'),
-                'monthly'   => __('messages.monthly'),
-                'bimonthly' => __('messages.bimonthly'),
-                'semiannual' => __('messages.semiannual'),
-                'quarterly' => __('messages.quarterly'),
-                'yearly'    => __('messages.yearly'),
-            ] as $f => $fl)
-                <option value="{{ $f }}" {{ request('frequency')===$f ? 'selected' : '' }}>{{ $fl }}</option>
-            @endforeach
-        </select>
-        <button type="submit"
-                class="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
-            <span class="material-icons-round text-base">search</span> {{ __('messages.search') }}
-        </button>
-        @if(request()->hasAny(['search','category_id','frequency']) || $status !== 'this_month')
-            <a href="{{ route('bills.index') }}"
-               class="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
-                <span class="material-icons-round text-base">close</span> Clear
-            </a>
-        @endif
-    </form>
-
-    {{-- Bills.
-         From lg up this is the design's six-column table; below that the same
-         markup collapses to the stacked row the phone mockup uses, with the
-         column values folded into a meta line under the name. --}}
-    @php
-        $billGrid = 'lg:grid lg:grid-cols-[minmax(0,2fr)_1.15fr_1fr_1.15fr_0.9fr_150px] lg:gap-4 lg:items-center';
-    @endphp
-    <x-card flush class="overflow-hidden">
-        <div class="{{ $billGrid }} hidden px-5 py-3 bg-gray-50 dark:bg-slate-900/50 text-[0.64rem] font-bold uppercase tracking-[0.07em] text-gray-400 dark:text-slate-500">
-            <div>{{ __('messages.bill_name') }}</div>
-            <div>{{ __('messages.status') }}</div>
-            <div>{{ __('messages.next_due') }}</div>
-            <div>{{ __('messages.last_paid') }}</div>
-            <div class="text-right">{{ __('messages.amount') }}</div>
-            <div></div>
-        </div>
-        {{-- Tracks which group the loop is in, so a heading is emitted only
-             when the status changes. The collection arrives already sorted by
-             urgency from the controller. --}}
-        @php $currentGroup = null; @endphp
-        @forelse($bills as $bill)
-            @if($bill->status() !== $currentGroup)
-                @php
-                    $currentGroup = $bill->status();
-                    $groupCount = $bills->filter(fn($b) => $b->status() === $currentGroup)->count();
-                    $groupDot = match ($currentGroup) {
-                        'overdue' => 'bg-red-500',
-                        'soon'    => 'bg-orange-500',
-                        'partial' => 'bg-lime-500',
-                        'paid'    => 'bg-emerald-500',
-                        'upcoming'=> 'bg-blue-400',
-                        default   => 'bg-gray-300 dark:bg-slate-600',
-                    };
-                @endphp
-                <div class="flex items-center gap-2 px-5 py-2 bg-gray-50/80 dark:bg-slate-900/40
-                            border-y border-gray-100 dark:border-slate-800
-                            text-[0.66rem] font-bold uppercase tracking-[0.08em] text-gray-500 dark:text-slate-400">
-                    <span class="w-1.5 h-1.5 rounded-full {{ $groupDot }}"></span>
-                    {{ __('messages.group_' . $currentGroup) }}
-                    <span class="text-gray-400 dark:text-slate-600 font-semibold">{{ $groupCount }}</span>
-                </div>
-            @endif
-            @php
-                // One source of truth — see Bill::status(). The row no longer
-                // recomputes "is it paid?" on its own, which is what let the
-                // green tint and the Pay button contradict each other.
-                $status      = $bill->status();
-                $daysUntil   = $bill->daysUntilDue();
-                $lastPayment = $bill->latestPayment;
-                $cyclePaid   = $bill->isCurrentCyclePaid();
-                $color       = $bill->category?->color_hex ?? '#f59e0b';
-
-                // The status colour rides a 3px left rail instead of tinting the
-                // whole row: the badge already names the state, and saying it
-                // twice turned the list into a wall of colour.
-                $railClass = match ($status) {
-                    'overdue' => 'bg-red-500',
-                    'soon'    => 'bg-orange-500',
-                    'partial' => 'bg-lime-500',
-                    'paid'    => 'bg-emerald-500',
-                    'upcoming'=> 'bg-blue-400',
-                    default   => 'bg-transparent',
-                };
-                $dueClass = match ($status) {
-                    'overdue' => 'text-red-600 dark:text-red-400',
-                    'soon'    => 'text-orange-600 dark:text-orange-400',
-                    default   => 'text-gray-700 dark:text-slate-300',
-                };
-            @endphp
-            <div x-data="{ paid: {{ $cyclePaid ? 'true' : 'false' }} }"
-                 class="relative flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-4 {{ $billGrid }} pl-5 pr-4 lg:pr-5 py-4 lg:py-3 border-t border-gray-50 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/40 transition cursor-pointer"
-                 @click.self="window.location='{{ route('bills.show', $bill) }}'">
-
-                {{-- Status rail --}}
-                <span class="absolute left-0 top-0 bottom-0 w-[3px] {{ $railClass }}" aria-hidden="true"></span>
-
-                {{-- 1 · Bill: icon + name + the context that used to occupy its
-                     own columns (category · provider · frequency) --}}
-                <div class="flex items-center gap-3 flex-1 min-w-0 lg:flex-none"
-                     @click="window.location='{{ route('bills.show', $bill) }}'">
-                    <div class="w-10 h-10 lg:w-9 lg:h-9 rounded-xl flex items-center justify-center shrink-0"
-                         style="background:{{ $color }}1a;">
-                        @if($bill->provider && $bill->provider->logo_url)
-                            <img src="{{ $bill->provider->logo_url }}" alt="{{ $bill->provider->name }}"
-                                 class="w-8 h-8 object-contain rounded-lg bg-white dark:bg-slate-700 border border-gray-100 dark:border-slate-600">
-                        @else
-                            <span class="material-icons-round text-xl"
-                                  style="color:{{ $color }}">{{ $bill->category?->icon ?? 'receipt' }}</span>
-                        @endif
-                    </div>
-                    <div class="min-w-0">
-                        {{-- The name gets its own truncating box: text directly in
-                             a flex row is clipped without an ellipsis. --}}
-                        <div class="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-1.5 min-w-0">
-                            <span class="truncate">{{ $bill->name }}</span>
-                            @if($bill->is_shared)
-                                <span class="material-icons-round text-gray-300 dark:text-slate-500"
-                                      style="font-size:14px;">group</span>
-                            @endif
-                        </div>
-                        <div class="text-[0.7rem] text-gray-400 dark:text-slate-500 mt-0.5 truncate">
-                            {{ $bill->category?->name ?? '—' }}
-                            @if($bill->provider)
-                                · <span class="font-medium text-gray-500 dark:text-slate-400">{{ $bill->provider->name }}</span>
-                            @endif
-                            · {{ __('messages.' . $bill->frequency) }}
-                        </div>
-                        {{-- below lg the three middle columns are hidden, so the
-                             status chip and the last-payment date fold in here --}}
-                        <div class="lg:hidden flex flex-wrap items-center gap-1.5 mt-1.5 min-w-0">
-                            <x-bill-status :bill="$bill" class="text-[0.68rem] px-2 py-0.5" />
-                            <span class="text-[0.68rem] text-gray-400 dark:text-slate-500">
-                                @if($lastPayment)
-                                    {{ __('messages.last_paid') }}: {{ $lastPayment->paid_at->translatedFormat('j M') }}
-                                @else
-                                    {{ __('messages.last_paid') }}: {{ __('messages.never_paid') }}
-                                @endif
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- 2 · Status --}}
-                <div class="hidden lg:block">
-                    <x-bill-status :bill="$bill" />
-                </div>
-
-                {{-- 3 · Next due --}}
-                <div class="hidden lg:block">
-                    <div class="text-sm font-semibold {{ $dueClass }}">
-                        {{ $bill->next_due_date?->translatedFormat('j M Y') ?? '—' }}
-                    </div>
-                </div>
-
-                {{-- 4 · Last paid — the answer to "when did I pay this?" without
-                     opening the bill. Data was already eager-loaded; it simply
-                     was never rendered. --}}
-                <div class="hidden lg:block min-w-0">
-                    @if($lastPayment)
-                        <div class="text-sm font-medium text-gray-700 dark:text-slate-300">
-                            {{ $lastPayment->paid_at->translatedFormat('j M Y') }}
-                        </div>
-                        <div class="text-[0.68rem] text-gray-400 dark:text-slate-500 truncate mt-px">
-                            {{ $bill->currency_code }} {{ number_format($lastPayment->amount, 2) }}
-                            @if($lastPayment->account)
-                                · {{ __('messages.paid_from', ['source' => $lastPayment->account->name]) }}
-                            @endif
-                        </div>
-                    @else
-                        <div class="text-sm text-gray-300 dark:text-slate-600">{{ __('messages.never_paid') }}</div>
-                    @endif
-                </div>
-
-                {{-- Amount and actions share a line of their own below lg;
-                     `lg:contents` hands them back to the grid on desktop. --}}
-                <div class="w-full flex items-center justify-between gap-3 lg:w-auto lg:contents">
-
-                {{-- 5 · Amount --}}
-                {{-- A varying bill's cell is an editor, not a link: clicking
-                     through to the bill would fight the double-click. --}}
-                <div class="text-right shrink-0"
-                     @if(! $bill->cost_varies) @click="window.location='{{ route('bills.show', $bill) }}'" @endif>
-                    @if($bill->cost_varies)
-                        <x-editable-amount :bill="$bill" class="w-full" />
-                        @unless($bill->hasCurrentAmount() && $bill->isOneOff())
-                            <div class="text-[0.68rem] text-gray-400 dark:text-slate-500">
-                                {{ $bill->hasCurrentAmount()
-                                    ? number_format($bill->monthlyEquivalent(), 2) . __('messages.per_month_short')
-                                    : __('messages.amount_unknown') }}
-                            </div>
-                        @endunless
-                    @else
-                        {{-- On a part-paid bill this column shows what is still
-                             owed, tinted light green, with the full amount beneath —
-                             the status chip used to carry the figure instead. --}}
-                        @php $isPartial = $bill->status() === 'partial'; @endphp
-                        <div class="text-sm font-bold {{ $isPartial ? 'text-lime-600 dark:text-lime-400' : 'text-gray-900 dark:text-white' }}">
-                            {{ $bill->currency_code }}
-                            {{ number_format($isPartial ? $bill->getEffectiveRemainingBalance() : $bill->amount, 2) }}
-                        </div>
-                        <div class="text-[0.68rem] text-gray-400 dark:text-slate-500">
-                            @if($isPartial)
-                                {{ __('messages.of_amount', ['amount' => number_format($bill->amount, 2)]) }}
-                            @elseif($bill->tracksDebt())
-                                {{-- On a loan, the total still owed says more
-                                     than the monthly equivalent. --}}
-                                {{ __('messages.debt_left', ['amount' => number_format((float) $bill->debt_remaining, 2)]) }}
-                            @elseif(! $bill->isOneOff())
-                                {{ number_format($bill->monthlyEquivalent(), 2) }}{{ __('messages.per_month_short') }}
-                            @endif
-                        </div>
-                    @endif
-                </div>
-
-                {{-- 6 · Actions --}}
-                <div class="flex items-center justify-end gap-1.5 shrink-0" @click.stop>
-
-                    {{-- Pay --}}
-                    <button type="button" x-show="!paid" x-cloak
-                            title="{{ __('messages.mark_paid') }}"
-                            @click="$dispatch('open-pay-modal', {{ \Illuminate\Support\Js::from($bill->payModalPayload()) }})"
-                            class="w-8 h-8 flex items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition">
-                        <span class="material-icons-round text-base">check_circle</span>
-                    </button>
-
-
-                    {{-- Undo lives on the bill's own page only: from the list it
-                         was too easy to hit by mistake. --}}
-                    <a href="{{ route('bills.edit', $bill) }}" title="{{ __('messages.edit') }}"
-                       class="w-8 h-8 flex items-center justify-center rounded-xl bg-gray-50 dark:bg-slate-700 text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-600 transition">
-                        <span class="material-icons-round text-base">edit</span>
-                    </a>
-
-                    <form method="POST" action="{{ route('bills.destroy', $bill) }}">
-                        @csrf @method('DELETE')
-                        <button type="submit" title="{{ __('messages.delete') }}"
-                                @click="if(!confirm({{ Illuminate\Support\Js::from(__('messages.confirm_delete')) }})) $event.preventDefault()"
-                                class="w-8 h-8 flex items-center justify-center rounded-xl bg-gray-50 dark:bg-slate-700 text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 transition">
-                            <span class="material-icons-round text-base">delete</span>
-                        </button>
-                    </form>
-                </div>
+    <div x-data="billsPageCal()" x-init="init()" data-search="{{ request('search') }}">
+        {{-- ── Phone: the amber top ───────────────────────────────────── --}}
+        <x-hero>
+            <div class="grid grid-cols-2 p-[3px] rounded-full bg-slate-900/10" role="group" aria-label="{{ __('messages.view') }}">
+                <button type="button" @click="calOpen = false" :aria-pressed="! calOpen" class="{{ $seg }}" :class="calOpen || 'bg-white/50'"><span class="material-icons-round text-[19px]" aria-hidden="true">format_list_bulleted</span>{{ __('messages.view_list') }}</button>
+                <button type="button" @click="showCalendar()" :aria-pressed="calOpen" class="{{ $seg }}" :class="calOpen && 'bg-white/50'"><span class="material-icons-round text-[19px]" aria-hidden="true">calendar_month</span>{{ __('messages.calendar') }}</button>
+            </div>
+            <div class="flex items-end justify-between gap-3">
+                <div class="min-w-0"><h1 class="text-[0.9375rem] text-slate-900/85">{{ __('messages.bills_left') }}</h1>
+                    <x-big-amount :value="$left" :currency="$currency" quiet="text-slate-900/70" class="block text-[2.875rem] leading-[1.14] !tracking-[-0.055em]" /></div>
+                <div class="flex gap-1.5">
+                    <button type="button" @click="$dispatch('open-sheet', 'bill-filters')" aria-label="{{ __('messages.filters') }}" class="{{ $circle }} bg-slate-900/10 border border-slate-900/10 relative"><span class="material-icons-round text-[22px]" aria-hidden="true">tune</span>@if($filters)<span class="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-slate-900"></span>@endif</button>
+                    <button type="button" @click="find = ! find; calOpen = false; if (find) $nextTick(() => $refs.find.focus()); else q = ''" :aria-expanded="find" aria-label="{{ __('messages.search') }}" class="{{ $circle }} bg-slate-900/10 border border-slate-900/10"><span class="material-icons-round text-[22px]" aria-hidden="true" x-text="find ? 'close' : 'search'">search</span></button>
                 </div>
             </div>
-        @empty
-            {{-- Here `this_month` *is* a filter — it hides bills due later —
-                 so the escape hatch points at the full list, not the default. --}}
-            @if(request()->hasAny(['search','category_id','frequency']) || $status !== 'all')
-                <x-empty-state quiet icon="filter_alt_off" :title="__('messages.no_bills')"
-                               :text="__('messages.try_adjusting_filters')">
-                    <x-btn variant="ghost" :href="route('bills.index', ['status' => 'all'])" icon="close">{{ __('messages.clear_filters') }}</x-btn>
-                </x-empty-state>
-            @else
-                <x-empty-state icon="receipt_long" :title="__('messages.no_bills')">
-                    <x-btn :href="route('bills.create')" icon="add">{{ __('messages.add_bill') }}</x-btn>
-                </x-empty-state>
-            @endif
-        @endforelse
-    </x-card>
+            <label x-show="find" x-cloak class="flex items-center gap-2.5 h-12 px-[18px] rounded-full bg-white">
+                <span class="material-icons-round text-[19px]" aria-hidden="true">search</span>
+                <input x-ref="find" type="search" x-model="q" aria-label="{{ __('messages.search_bill') }}" placeholder="{{ __('messages.search_bill_ph') }}" class="flex-1 min-w-0 bg-transparent border-0 outline-none text-base text-slate-900 placeholder:text-gray-500">
+            </label>
+        </x-hero>
 
-    @if($bills->hasPages())
-        <div class="mt-6">{{ $bills->appends(request()->query())->links() }}</div>
-    @endif
+        {{-- ── Computer: heading, search, switch ──────────────────────── --}}
+        <div class="hidden lg:flex flex-wrap items-end justify-between gap-3.5 mb-5">
+            <div class="pl-2">
+                <h1 class="text-[2.625rem] leading-[1.1] font-normal tracking-[-0.05em] text-gray-900 dark:text-white">{{ __('messages.bills') }}</h1>
+                <p class="mt-1 text-[0.9375rem] text-gray-500 dark:text-slate-400 tabular-nums">{!! __('messages.bills_left_line', ['amount' => '<span class="font-medium text-gray-900 dark:text-white">' . e(money($left, $currency)) . '</span>']) !!}</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <label class="flex items-center gap-2.5 w-60 h-12 pl-4 pr-5 rounded-full bg-white dark:bg-slate-800 text-gray-500 dark:text-slate-400 focus-within:ring-2 focus-within:ring-amber-500">
+                    <span class="material-icons-round text-xl" aria-hidden="true">search</span>
+                    <input type="search" x-model="q" @input="calOpen = false" aria-label="{{ __('messages.search_bill') }}" placeholder="{{ __('messages.search_bill_ph') }}" class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[0.9375rem] text-gray-900 dark:text-white">
+                </label>
+                <button type="button" @click="$dispatch('open-sheet', 'bill-filters')" class="h-12 px-[18px] rounded-full bg-white dark:bg-slate-800 text-[0.9375rem] font-medium text-gray-900 dark:text-white flex items-center gap-2"><span class="material-icons-round text-xl" aria-hidden="true">tune</span>{{ __('messages.filters') }}@if($filters) · {{ count($filters) }}@endif</button>
+                <div class="flex p-0.5 rounded-full bg-white dark:bg-slate-800" role="group" aria-label="{{ __('messages.view') }}">
+                    <button type="button" @click="calOpen = false" :aria-pressed="! calOpen" class="{{ $seg }}" :class="calOpen ? 'text-gray-900 dark:text-white' : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'"><span class="material-icons-round text-[19px]" aria-hidden="true">format_list_bulleted</span>{{ __('messages.view_list') }}</button>
+                    <button type="button" @click="showCalendar()" :aria-pressed="calOpen" class="{{ $seg }}" :class="calOpen ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-gray-900 dark:text-white'"><span class="material-icons-round text-[19px]" aria-hidden="true">calendar_month</span>{{ __('messages.calendar') }}</button>
+                </div>
+                <x-btn type="button" icon="add" class="!min-h-12" @click="$dispatch('open-sheet', 'new-bill')">{{ __('messages.add_bill') }}</x-btn>
+            </div>
+        </div>
 
+        @if($filters || request('search'))
+            <div class="flex flex-wrap items-center gap-2 my-3 lg:mt-0 text-[0.9375rem] text-gray-600 dark:text-slate-300">
+                <span>{{ __('messages.showing_some', ['count' => $bills->count(), 'total' => $billCounts['all']]) }}</span>
+                <a href="{{ route('bills.index') }}" class="h-9 px-3.5 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-sm font-medium flex items-center gap-1">{{ __('messages.clear_filters') }}<span class="material-icons-round !text-[18px]" aria-hidden="true">close</span></a>
+            </div>
+        @endif
+
+        {{-- ── List ───────────────────────────────────────────────────── --}}
+        <div x-show="! calOpen" class="mt-2 lg:mt-0 space-y-1.5 lg:space-y-3">
+            @forelse($groups as $key => $group)
+                <section x-data="{ open: {{ ! $group['folded'] || $filtered || count($groups) === 1 ? 'true' : 'false' }} }"
+                         x-show="! q || [...$el.querySelectorAll('[data-name]')].some(r => hit(r))"
+                         class="lg:rounded-[30px] lg:bg-white lg:dark:bg-slate-800 lg:px-[22px] {{ $group['folded'] ? 'lg:py-1' : 'lg:pt-3.5 lg:pb-2' }}">
+                    @if($group['folded'])
+                        <button type="button" @click="open = ! open" :aria-expanded="open || !! q"
+                                class="w-full h-[50px] pl-[18px] pr-3 lg:px-0 rounded-full lg:rounded-none bg-gray-100 dark:bg-slate-800 lg:bg-transparent flex items-center gap-2 text-left">
+                            <span class="flex-1 min-w-0 truncate text-[0.9375rem] lg:text-base font-medium text-gray-900 dark:text-white">{{ $titles[$key] }} <span class="font-normal text-gray-500 dark:text-slate-400">{{ $group['bills']->count() }}</span></span>
+                            @if($group['sum'] > 0)<span class="text-[0.9375rem] lg:text-base text-gray-600 dark:text-slate-300 tabular-nums">{{ money($group['sum'], $currency) }}</span>@endif
+                            <span class="material-icons-round text-xl text-gray-500 dark:text-slate-400 transition-transform" :class="(open || q) && 'rotate-180'" aria-hidden="true">expand_more</span>
+                        </button>
+                    @else
+                        <div class="flex items-center justify-between gap-3 min-h-[42px]">
+                            <h2 class="text-[1.1875rem] lg:text-[1.3125rem] font-medium tracking-[-0.03em] {{ $key === 'late' ? 'text-red-700 dark:text-red-300' : 'text-gray-900 dark:text-white' }}">{{ $titles[$key] }}</h2>
+                            <span class="text-[0.9375rem] lg:text-base text-gray-500 dark:text-slate-400 tabular-nums">{{ money($group['sum'], $currency) }}</span>
+                        </div>
+                    @endif
+
+                    <div x-show="open || q" @if($group['folded'] && ! $filtered && count($groups) > 1) x-cloak @endif>
+                        {{-- Phone --}}
+                        <div class="lg:hidden {{ $group['folded'] ? 'py-1' : '' }}">
+                            @foreach($group['bills'] as $bill)<x-bill-row :bill="$bill" x-show="hit($el)" />@endforeach
+                        </div>
+                        {{-- Computer --}}
+                        <table class="hidden lg:table w-full border-separate border-spacing-0 table-fixed" aria-label="{{ $titles[$key] }}">
+                            <thead><tr class="text-[0.8125rem] text-gray-500 dark:text-slate-400 text-left">
+                                <th scope="col" class="font-normal pb-1.5 w-[36%]">{{ __('messages.reports_bill') }}</th>
+                                <th scope="col" class="font-normal pb-1.5 w-[15%]">{{ $key === 'paid' || $key === 'done' ? __('messages.paid') : __('messages.due_label') }}</th>
+                                <th scope="col" class="font-normal pb-1.5 w-[17%]">{{ __('messages.how_often') }}</th>
+                                <th scope="col" class="font-normal pb-1.5 w-[15%] text-right">{{ __('messages.amount') }}</th>
+                                <th scope="col" class="font-normal pb-1.5 w-[17%]"><span class="sr-only">{{ __('messages.actions') }}</span></th>
+                            </tr></thead>
+                            <tbody>
+                                @foreach($group['bills'] as $bill)
+                                    @php $isLate = $bill->status() === 'overdue'; $isPaid = $bill->isCurrentCyclePaid(); @endphp
+                                    <tr data-name="{{ mb_strtolower($bill->name . ' ' . $bill->provider?->name . ' ' . $bill->category?->name) }}" x-show="hit($el)" class="[&>*]:border-t [&>*]:border-gray-100 dark:[&>*]:border-slate-700 [&>*]:h-[60px] text-[0.9375rem]">
+                                        <th scope="row" class="text-left font-medium pr-3">
+                                            <a href="{{ route('bills.show', $bill) }}" class="flex items-center gap-3.5 min-w-0 text-base tracking-[-0.015em] text-gray-900 dark:text-white hover:underline underline-offset-4 decoration-gray-300">
+                                                <x-bill-icon :bill="$bill" :late="$isLate" />
+                                                <span class="min-w-0"><span class="block truncate">{{ $bill->name }}</span>@if($bill->provider || $bill->category)<span class="block truncate text-[0.8125rem] font-normal tracking-normal text-gray-500 dark:text-slate-400">{{ $bill->provider?->name ?? $bill->category?->name }}</span>@endif</span></a></th>
+                                        <td class="truncate"><x-bill-due :bill="$bill" /></td>
+                                        <td class="truncate text-gray-500 dark:text-slate-400">{{ __('messages.freq_' . $bill->frequency) }}</td>
+                                        <td class="text-right tabular-nums">
+                                            @if($bill->cost_varies && ! $isPaid)
+                                                <x-editable-amount :bill="$bill" />
+                                            @else
+                                                <span class="text-base font-medium text-gray-900 dark:text-white">{{ money($isPaid ? ($bill->latestPayment?->amount ?? $bill->amount) : $bill->amountDueNow(), $bill->currency_code) }}</span>
+                                            @endif
+                                            @if($bill->status() === 'partial')<span class="block text-[0.8125rem] text-gray-500 dark:text-slate-400">{{ __('messages.of_amount', ['amount' => money($bill->periodAmount(), $bill->currency_code)]) }}</span>
+                                            @elseif($bill->tracksDebt())<span class="block text-[0.8125rem] text-gray-500 dark:text-slate-400">{{ __('messages.debt_left', ['amount' => money($bill->debt_remaining, $bill->currency_code)]) }}</span>@endif
+                                        </td>
+                                        <td><span class="flex items-center justify-end gap-0.5 pl-3">
+                                            @if($isPaid)<span class="flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400 pr-1"><span class="material-icons-round text-lg" aria-hidden="true">check</span>{{ __('messages.paid') }}</span>
+                                            @elseif($bill->is_active)<x-pay-button :bill="$bill" />@endif
+                                            <a href="{{ route('bills.edit', $bill) }}" aria-label="{{ __('messages.edit') }}: {{ $bill->name }}" title="{{ __('messages.edit') }}" class="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700"><span class="material-icons-round text-xl" aria-hidden="true">edit</span></a>
+                                        </span></td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            @empty
+                <div class="mt-3 rounded-[30px] bg-gray-100 dark:bg-slate-800 lg:bg-white lg:dark:bg-slate-800">
+                    @if($filtered)
+                        <x-empty-state quiet icon="filter_alt_off" :title="__('messages.no_bills')" :text="__('messages.try_adjusting_filters')">
+                            <x-btn variant="dark" :href="route('bills.index')">{{ __('messages.clear_filters') }}</x-btn></x-empty-state>
+                    @else
+                        <x-empty-state icon="receipt_long" :title="__('messages.no_bills')" :text="__('messages.no_bills_hint')">
+                            <x-btn :href="route('bills.create')" icon="add">{{ __('messages.add_bill') }}</x-btn></x-empty-state>
+                    @endif
+                </div>
+            @endforelse
+            <p x-show="q && ! [...$root.querySelectorAll('[data-name]')].some(r => hit(r))" x-cloak class="py-6 text-center text-[0.9375rem] text-gray-500 dark:text-slate-400">{{ __('messages.no_results') }}</p>
+        </div>
+
+        {{-- ── Calendar ───────────────────────────────────────────────── --}}
+        <div x-show="calOpen" x-cloak class="mt-3 lg:mt-0 grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3 items-start">
+            <section class="lg:rounded-[30px] lg:bg-white lg:dark:bg-slate-800 lg:p-5">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <button type="button" @click="prevMonth()" aria-label="{{ __('messages.previous_month') }}" class="w-11 h-11 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-900 dark:text-white flex items-center justify-center"><span class="material-icons-round" aria-hidden="true">chevron_left</span></button>
+                    <button type="button" @click="goToday()" class="min-h-11 px-3 text-lg font-medium tracking-[-0.025em] text-gray-900 dark:text-white"><span x-text="monthName"></span> <span class="font-normal text-gray-500 dark:text-slate-400" x-text="year"></span></button>
+                    <button type="button" @click="nextMonth()" aria-label="{{ __('messages.next_month') }}" class="w-11 h-11 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-900 dark:text-white flex items-center justify-center"><span class="material-icons-round" aria-hidden="true">chevron_right</span></button>
+                </div>
+                <div class="grid grid-cols-7 gap-1 lg:gap-1.5 text-center">
+                    {{-- Keyed by index: the short names repeat letters. --}}
+                    <template x-for="(d, i) in weekdayNames" :key="i"><span class="py-1 text-[0.8125rem] text-gray-500 dark:text-slate-400" x-text="d"></span></template>
+                    <template x-for="cell in calendarCells" :key="cell.date">
+                        <button type="button" @click="day = cell.date" :disabled="! cell.events.length" :aria-pressed="day === cell.date" :aria-label="dayLabel(cell)"
+                                class="h-[50px] lg:h-[74px] min-w-0 rounded-2xl flex flex-col items-center justify-center border-[1.5px] transition"
+                                :class="[day === cell.date && cell.events.length ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : (cell.events.length ? 'bg-gray-100 dark:bg-slate-700 text-gray-900 dark:text-white' : 'text-gray-700 dark:text-slate-300'), cell.isToday ? 'border-amber-500' : 'border-transparent', cell.currentMonth ? '' : 'opacity-40']">
+                            <span class="text-[0.9375rem]" :class="cell.events.length && 'font-medium'" x-text="cell.day"></span>
+                            <span x-show="cell.events.length" class="text-xs lg:text-[0.8125rem] font-medium tabular-nums" :class="day === cell.date ? '' : cell.tone" x-text="cell.total"></span>
+                        </button>
+                    </template>
+                </div>
+                <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[0.8125rem] font-medium"><span class="text-red-700 dark:text-red-300">{{ __('messages.legend_expired') }}</span><span class="text-amber-800 dark:text-amber-400">{{ __('messages.legend_soon') }}</span><span class="text-emerald-700 dark:text-emerald-400">{{ __('messages.legend_paid_or_income') }}</span></div>
+            </section>
+            <section class="lg:rounded-[30px] lg:bg-white lg:dark:bg-slate-800 lg:p-5" aria-live="polite">
+                <h2 class="text-[1.0625rem] lg:text-[1.3125rem] font-medium tracking-[-0.025em] text-gray-900 dark:text-white min-h-10 flex items-center" x-text="dayTitle"></h2>
+                <template x-for="ev in dayEvents" :key="ev.id">
+                    <a :href="ev.url" class="flex items-center gap-3 min-h-14">
+                        <span class="shrink-0 w-[42px] h-[42px] rounded-full bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 flex items-center justify-center"><span class="material-icons-round text-[20px]" aria-hidden="true" x-text="ev.extendedProps.type === 'income' ? 'savings' : (ev.extendedProps.icon || 'receipt')"></span></span>
+                        <span class="flex-1 min-w-0"><span class="block text-base font-medium tracking-[-0.015em] text-gray-900 dark:text-white truncate" x-text="eventTitle(ev)"></span><span class="block text-sm" :class="toneOf(ev)" x-text="stateOf(ev)"></span></span>
+                        <span class="text-base font-medium tabular-nums text-gray-900 dark:text-white" x-text="ev.extendedProps.amount"></span>
+                    </a>
+                </template>
+                <p x-show="! dayEvents.length && ! loading" class="text-[0.9375rem] text-gray-500 dark:text-slate-400 py-2">{{ __('messages.nothing_this_day') }}</p>
+            </section>
+        </div>
+
+        {{-- ── Filters ────────────────────────────────────────────────── --}}
+        <x-sheet name="bill-filters" :title="__('messages.filters')">
+            <form method="GET" action="{{ route('bills.index') }}" class="space-y-3.5">
+                <div class="grid grid-cols-2 gap-2">
+                    @foreach(['all' => __('messages.filter_all'), 'this_month' => __('messages.this_month'), 'overdue' => __('messages.legend_late'), 'shared' => __('messages.shared')] as $value => $name)
+                        <label class="cursor-pointer"><input type="radio" name="status" value="{{ $value }}" class="sr-only peer" @checked($status === $value)><span class="min-h-11 px-4 rounded-full flex items-center justify-center gap-1.5 text-[0.9375rem] font-medium bg-gray-100 dark:bg-slate-800 text-gray-900 dark:text-white peer-checked:bg-slate-900 peer-checked:text-white dark:peer-checked:bg-white dark:peer-checked:text-slate-900 peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500">{{ $name }} <span class="opacity-70 font-normal">{{ $billCounts[$value] }}</span></span></label>
+                    @endforeach
+                </div>
+                <x-rows>
+                    <x-row :label="__('messages.category')"><x-pick name="category_id"><option value="">{{ __('messages.all_categories') }}</option>@foreach($categories as $cat)<option value="{{ $cat->id }}" @selected(request('category_id') == $cat->id)>{{ $cat->name }}</option>@endforeach</x-pick></x-row>
+                    <x-row :label="__('messages.how_often')"><x-pick name="frequency"><option value="">{{ __('messages.all_frequencies') }}</option>@foreach(['once','weekly','biweekly','monthly','bimonthly','quarterly','semiannual','yearly'] as $f)<option value="{{ $f }}" @selected(request('frequency') === $f)>{{ __('messages.freq_' . $f) }}</option>@endforeach</x-pick></x-row>
+                </x-rows>
+                <x-btn type="submit" size="lg" block>{{ __('messages.show') }}</x-btn>
+            </form>
+        </x-sheet>
+    </div>
+
+    {{-- New bill, beside the list on a computer --}}
+    <x-sheet name="new-bill" side :title="__('messages.add_new_bill')" :show="$errors->any() && old('frequency') !== null">
+        @include('bills._form', ['bill' => null])
+    </x-sheet>
 @endsection
-
-@push('scripts')
-    {{-- Bills page scripts moved to resources/js/pages/bills.js --}}
-@endpush
-
-

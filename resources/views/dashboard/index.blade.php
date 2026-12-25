@@ -1,278 +1,174 @@
 @extends('layouts.app')
-@section('title', __('messages.dashboard'))
+@section('title', __('messages.nav_home'))
+@section('hero', '1')
 
 {{--
-    Dashboard — a strict build of mockup 3a.
-
-    The page is exactly three blocks: header, hero + attention queue, and the
-    three-up row. Sizes below are the mockup's own values (1.6rem title, 3rem
-    net, 24px radii, 150px chart, 7px progress bar) rather than the nearest
-    Tailwind step, so the layout matches the design at pixel level.
-
-    Everything on the amber surface takes slate ink — amber-500 is far too
-    light to carry white text.
+    Home. One question first, "what is left to pay", answered as a figure and
+    as a list where each bill is one tap. On a computer the month's spending,
+    income and the shopping list sit beside it.
 --}}
-
 @section('content')
-
     @php
-        $currency    = auth()->user()->currency_code;
-        // 700 · .62rem · .09em tracking — the mockup's section label.
-        $sectionLabel = 'text-[0.62rem] font-bold uppercase tracking-[0.09em] text-gray-400 dark:text-slate-500';
-        $panel = 'bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 rounded-[24px]';
+        $currency = auth()->user()->currency_code;
+        $first = explode(' ', auth()->user()->name)[0];
+        $today = \Illuminate\Support\Str::ucfirst(now()->translatedFormat('l j F'));
+        // "Δεκέμβριος" on its own; the genitive comes with a day in front.
+        $month = now()->translatedFormat('F');
+        if (app()->getLocale() === 'el') $month = 'τον ' . rtrim($month, 'ς');
+        $late = $pending->filter(fn ($b) => $b->status() === 'overdue')->count();
+        $list = $quickActions['list'] ?? null;
+        $card = 'lg:rounded-[30px] lg:bg-white lg:dark:bg-slate-800 lg:p-5';
+        $tile = 'rounded-3xl lg:rounded-[30px] bg-gray-100 dark:bg-slate-800 lg:bg-white lg:dark:bg-slate-800 px-[18px] py-4 lg:p-5';
+        $h2 = 'text-xl lg:text-[1.3125rem] font-medium tracking-[-0.03em] text-gray-900 dark:text-white';
+        $link = 'shrink-0 h-11 pl-4 pr-2 rounded-full bg-gray-100 dark:bg-slate-700 text-sm font-medium text-gray-900 dark:text-white flex items-center gap-0.5';
     @endphp
 
-    {{-- ── Header ─────────────────────────────────────────────────────── --}}
-    <div class="flex items-end justify-between gap-5 mb-[22px] flex-wrap">
-        <div>
-            <div class="text-[1.6rem] font-extrabold tracking-[-0.02em] text-gray-900 dark:text-white leading-tight">
-                {{ __('messages.hello') }}, {{ explode(' ', auth()->user()->name)[0] }} 👋
-            </div>
-            <div class="text-[0.82rem] text-gray-400 dark:text-slate-500 mt-[3px]">
-                {{ now()->translatedFormat('l, j F Y') }}
-            </div>
-        </div>
-        <div class="flex gap-[9px] shrink-0">
-            {{-- secondary: outline --}}
-            <a href="{{ route('income.create') }}"
-               class="h-10 px-[15px] rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 text-[0.82rem] font-semibold whitespace-nowrap flex items-center gap-2 transition hover:bg-gray-50 dark:hover:bg-slate-700">
-                <span class="material-icons-round text-base">add</span>{{ __('messages.add_income') }}
-            </a>
-            {{-- primary: amber --}}
-            <a href="{{ route('bills.create') }}"
-               class="h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-[0.82rem] font-bold whitespace-nowrap flex items-center gap-2 transition shadow-[0_6px_18px_rgba(245,158,11,0.32)]">
-                <span class="material-icons-round text-base">add</span>{{ __('messages.add_bill') }}
-            </a>
-        </div>
-    </div>
-
-    {{-- ── Hero + attention queue (1.15fr / 1fr) ──────────────────────── --}}
-    <div class="grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-[18px] mb-[18px]">
-
-        {{-- Hero: the month so far. Tapping it opens the month overview. --}}
-        <a href="{{ route('dashboard.month') }}"
-           class="block rounded-[24px] bg-amber-500 px-[26px] pt-6 pb-[22px] shadow-[0_14px_34px_rgba(245,158,11,0.26)] transition hover:brightness-[1.03]">
-            <div class="text-[0.68rem] font-semibold uppercase tracking-[0.09em] text-slate-900/70">
-                {{ __('messages.month_summary', ['month' => now()->translatedFormat('F Y')]) }}
-            </div>
-            {{-- What has left the household this month: bills paid and
-                 purchases. Each half is a tile below. --}}
-            <div class="text-[2.5rem] sm:text-[3rem] leading-[1.05] font-extrabold tracking-[-0.03em] text-slate-900 mt-1.5">
-                {{ $currency }} {{ number_format($stats['month_spent'], 2) }}
-            </div>
-            <div class="text-[0.78rem] font-semibold text-slate-900/70 mt-1">{{ __('messages.month_spent_so_far') }}</div>
-
-            <div class="grid grid-cols-3 gap-2 sm:gap-2.5 mt-4 sm:mt-5">
-                @foreach([
-                    [__('messages.hero_bills'), $stats['month_paid'],
-                        __('messages.hero_bills_paid')],
-                    [__('messages.expenses_menu'), $stats['month_purchases'],
-                        trans_choice('messages.expenses_count', $stats['month_purchases_count'], ['count' => $stats['month_purchases_count']])],
-                    [__('messages.hero_income'), $stats['month_income_received'],
-                        __('messages.hero_income_of', ['amount' => $currency . ' ' . number_format($stats['month_income_expected'], 2)])],
-                ] as [$tileLabel, $tileValue, $tileNote])
-                    <div class="min-w-0 bg-slate-900/10 rounded-[14px] sm:rounded-2xl px-[11px] py-[9px] sm:px-3.5 sm:py-3">
-                        <div class="text-[0.66rem] sm:text-[0.7rem] text-slate-900/70 truncate">{{ $tileLabel }}</div>
-                        {{-- no `truncate` here: a clipped "EUR 1…" is useless,
-                             so a long amount wraps instead. --}}
-                        <div class="text-[0.9rem] sm:text-[1.05rem] font-bold text-slate-900 mt-0.5 sm:mt-[3px] leading-tight">
-                            {{ $currency }} {{ number_format($tileValue, 2) }}
-                        </div>
-                        <div class="text-[0.62rem] sm:text-[0.66rem] text-slate-900/60 mt-0.5 leading-tight">{{ $tileNote }}</div>
-                    </div>
-                @endforeach
-            </div>
-
-            <div class="mt-5">
-                <div class="flex justify-between gap-3 text-[0.72rem] font-semibold text-slate-900/70">
-                    <span>{{ __('messages.month_paid', ['percent' => $stats['month_paid_pct']]) }}</span>
-                    <span>{{ __('messages.left_to_pay', ['amount' => $currency . ' ' . number_format($stats['month_outstanding'], 2)]) }}</span>
-                </div>
-                <div class="h-[7px] rounded-full bg-slate-900/[0.16] mt-[7px] overflow-hidden">
-                    <div class="h-full rounded-full bg-slate-900 transition-[width] duration-[400ms] ease-out"
-                         style="width: {{ $stats['month_paid_pct'] }}%"></div>
-                </div>
-            </div>
-        </a>
-
-        {{-- Needs attention — on desktop it is pinned to the hero's height and the
-             queue scrolls inside it. The panel is absolutely positioned from lg up
-             so a long queue can't stretch the grid row; below lg it falls back to
-             normal flow and grows naturally in the single-column stack. --}}
-        <div class="relative">
-        <div class="{{ $panel }} overflow-hidden flex flex-col lg:absolute lg:inset-0">
-            <div class="flex items-center justify-between px-5 pt-4 pb-2.5 shrink-0">
-                <div class="text-base font-bold text-gray-900 dark:text-white">{{ __('messages.needs_attention') }}</div>
-                @if($stats['overdue_count'] > 0)
-                    <span class="text-[0.72rem] font-bold text-red-400">
-                        {{ $stats['overdue_count'] }} {{ __('messages.overdue') }}
-                    </span>
+    {{-- ── Phone: the amber top ───────────────────────────────────────── --}}
+    <x-hero class="!gap-4">
+        <div class="flex items-center justify-between gap-3">
+            <a href="{{ route('settings') }}" aria-label="{{ __('messages.settings') }}" class="rounded-full">
+                @if(auth()->user()->avatar_url)
+                    <img src="{{ auth()->user()->avatar_url }}" alt="" class="w-11 h-11 rounded-full object-cover">
+                @else
+                    <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center font-semibold">{{ mb_strtoupper(mb_substr($first, 0, 1)) }}</span>
                 @endif
-            </div>
+            </a>
+            <h1 class="flex-1 min-w-0 text-base font-medium leading-tight truncate">{{ __('messages.hello') }}, {{ $first }}<span class="block text-sm font-normal text-slate-900/85">{{ $today }}</span></h1>
+            <button type="button" x-data @click="$dispatch('open-sheet', 'search')" aria-label="{{ __('messages.search_everywhere') }}" class="w-11 h-11 rounded-full bg-slate-900/10 border border-slate-900/10 flex items-center justify-center"><span class="material-icons-round text-xl" aria-hidden="true">search</span></button>
+        </div>
+        <a href="{{ route('dashboard.month') }}" class="flex flex-col items-center text-center pt-1">
+            <span class="text-[0.9375rem] text-slate-900/85">{{ __('messages.left_for_month', ['month' => $month]) }}</span>
+            <x-big-amount :value="$stats['month_outstanding']" :currency="$currency" quiet="text-slate-900/70" class="text-[3.375rem] leading-[1.12] !tracking-[-0.055em]" />
+        </a>
+        <div class="px-1 pb-0.5">
+            <div class="flex justify-between gap-3 text-sm tabular-nums"><span>{{ __('messages.paid_so_far', ['amount' => money($stats['month_paid'], $currency)]) }}</span><span class="text-slate-900/85">{{ $stats['month_paid_pct'] }}%</span></div>
+            <div class="mt-2.5 h-3.5 rounded-full bg-slate-900/15 overflow-hidden"><div class="h-full rounded-full bg-slate-900" style="width: {{ $stats['month_paid_pct'] }}%"></div></div>
+        </div>
+    </x-hero>
 
-            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-            @forelse($attention as $bill)
+    {{-- ── Computer: greeting and shortcuts ───────────────────────────── --}}
+    <div class="hidden lg:flex flex-wrap items-center justify-between gap-3.5 mb-5">
+        <div class="pl-2">
+            <h1 class="text-[2.625rem] leading-[1.1] font-normal tracking-[-0.05em] text-gray-900 dark:text-white">{{ __('messages.hello') }}, {{ $first }}</h1>
+            <p class="mt-1 text-[0.9375rem] text-gray-500 dark:text-slate-400">{{ $today }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2" x-data>
+            @if(($quickActions['vehicles'] ?? collect())->isNotEmpty())
+                <x-btn variant="outline" type="button" icon="local_gas_station" @click="$dispatch('open-sheet', 'fuel')">{{ __('messages.fuel_short') }}</x-btn>
+            @endif
+            <x-btn variant="outline" type="button" icon="savings" @click="$dispatch('open-sheet', 'income')">{{ __('messages.add_income_short') }}</x-btn>
+            <x-btn variant="outline" :href="route('bills.create')" icon="receipt_long">{{ __('messages.add_bill') }}</x-btn>
+            <x-btn type="button" icon="add" @click="$dispatch('open-sheet', 'purchase')">{{ __('messages.add_purchase') }}</x-btn>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-[1.25fr_1fr_0.95fr] gap-3 mt-3 lg:mt-0 items-start xl:items-stretch">
+
+        {{-- ── To pay ─────────────────────────────────────────────────── --}}
+        <section class="min-w-0 {{ $card }}">
+            <div class="flex items-center justify-between gap-3 min-h-11 mb-1">
+                <h2 class="{{ $h2 }}">{{ __('messages.to_pay') }}</h2>
+                <div class="flex items-center gap-3">
+                    @if($late)<span class="text-[0.9375rem] font-medium text-red-700 dark:text-red-300">{{ trans_choice('messages.late_count', $late, ['count' => $late]) }}</span>@endif
+                    <a href="{{ route('bills.index') }}" class="{{ $link }} !hidden lg:!flex">{{ __('messages.all_bills_short') }}<span class="material-icons-round text-lg" aria-hidden="true">chevron_right</span></a>
+                </div>
+            </div>
+            @forelse($pending as $bill)
+                <x-bill-row :bill="$bill" class="lg:min-h-[58px]" />
+            @empty
+                <div class="flex items-center gap-3 py-4">
+                    <span class="w-[42px] h-[42px] rounded-full bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center"><span class="material-icons-round" aria-hidden="true">check</span></span>
+                    <span><span class="block text-base font-medium text-gray-900 dark:text-white">{{ __('messages.all_paid') }}</span><span class="block text-sm text-gray-500 dark:text-slate-400">{{ __('messages.clear_until_next') }}</span></span>
+                </div>
+            @endforelse
+        </section>
+
+        <div class="min-w-0 flex flex-col gap-3">
+            {{-- ── Spent this month ───────────────────────────────────── --}}
+            <section class="{{ $tile }} xl:flex-1 flex flex-col">
+                <div class="flex items-center justify-between gap-3 min-h-11">
+                    <h2 class="{{ $h2 }}">{{ __('messages.spent_this_month') }}</h2>
+                    <a href="{{ route('reports.index') }}" class="{{ $link }} !bg-white dark:!bg-slate-700 lg:!bg-gray-100">{{ __('messages.reports') }}<span class="material-icons-round text-lg" aria-hidden="true">chevron_right</span></a>
+                </div>
+                <x-big-amount :value="$stats['month_spent']" :currency="$currency" class="text-[2.5rem] lg:text-[3rem] leading-[1.15] text-gray-900 dark:text-white" />
                 @php
-                    $isOverdue = $bill->status() === 'overdue';
-                    $daysUntil = (int) $bill->daysUntilDue();
-                    $accent    = $isOverdue ? '#ef4444' : '#f97316';
+                    $blocks = [
+                        [__('messages.bills'), $stats['month_paid'], 'bg-slate-900 text-white dark:bg-white dark:text-slate-900', route('bills.index')],
+                        [__('messages.expenses_menu'), $stats['month_purchases'], 'bg-amber-500 text-slate-900', route('expenses.index')],
+                        [__('messages.vehicles'), $stats['month_vehicles'], 'bg-gray-200 dark:bg-slate-600 text-gray-900 dark:text-white', route('vehicles.index')],
+                    ];
+                    $top = max(array_column($blocks, 1)) ?: 1;
                 @endphp
-                <div class="flex flex-wrap sm:flex-nowrap items-center gap-x-[13px] gap-y-2 px-5 py-[13px] border-t border-gray-100 dark:border-slate-700/70 border-l-[3px]"
-                     style="border-left-color: {{ $accent }}; background: {{ $accent }}0f;">
-                    <div class="w-[38px] h-[38px] rounded-xl flex items-center justify-center shrink-0"
-                         style="background: {{ $accent }}22; color: {{ $accent }};">
-                        <span class="material-icons-round text-lg">{{ $bill->category?->icon ?? 'receipt' }}</span>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                        <div class="text-[0.9rem] font-semibold text-gray-900 dark:text-white truncate">{{ $bill->name }}</div>
-                        <div class="text-[0.74rem] mt-0.5" style="color: {{ $accent }}">
-                            {{-- By the date, not the status: a part-paid bill is
-                                 'partial' even once its due date has passed. --}}
-                            @if($daysUntil < 0)
-                                {{ __('messages.overdue_by', ['days' => abs($daysUntil)]) }}
-                            @elseif($daysUntil === 0)
-                                {{ __('messages.due_today') }}
-                            @else
-                                {{ __('messages.in_days', ['days' => $daysUntil]) }}
-                            @endif
-                        </div>
-                    </div>
-                    {{-- Below sm these two share a second line, so the name
-                         above them keeps its full width. --}}
-                    <div class="w-full flex items-center justify-between gap-3 sm:w-auto sm:contents">
-                    <div class="text-base font-extrabold text-gray-900 dark:text-white shrink-0">
-                        {{ $currency }} {{ number_format($bill->amountDueNow(), 2) }}
-                    </div>
-                    <button type="button" x-data
-                            @click="$dispatch('open-pay-modal', {{ \Illuminate\Support\Js::from($bill->payModalPayload()) }})"
-                            class="shrink-0 h-[34px] px-3 rounded-xl bg-emerald-500/[0.14] border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[0.76rem] font-bold flex items-center gap-1.5 cursor-pointer transition hover:bg-emerald-500/25">
-                        <span class="material-icons-round text-sm">check</span>
-                        {{ __('messages.pay') }}
-                    </button>
-                    </div>
+                <div class="grid grid-cols-3 gap-1.5 items-end pt-3 xl:flex-1">
+                    @foreach($blocks as [$name, $sum, $tone, $to])
+                        <a href="{{ $to }}" class="min-w-0 flex flex-col gap-2">
+                            <span class="text-[0.8125rem] sm:text-[0.9375rem] font-medium tabular-nums text-gray-900 dark:text-white">{{ money($sum, $currency) }}</span>
+                            <span class="rounded-[20px] px-3 pb-2 flex items-end text-[0.8125rem] sm:text-sm {{ $tone }}" style="height: {{ 40 + round(84 * $sum / $top) }}px"><span class="truncate">{{ $name }}</span></span>
+                        </a>
+                    @endforeach
                 </div>
-            @empty
-                {{-- Nothing to show: centre the reassurance in the panel's full
-                     height rather than leaving it stranded at the top. --}}
-                <div class="h-full flex flex-col items-center justify-center border-t border-gray-100 dark:border-slate-700/70 px-5 py-[26px] text-center">
-                    <div class="text-[0.95rem] font-bold text-gray-900 dark:text-white">{{ __('messages.all_paid') }}</div>
-                    <div class="text-[0.78rem] text-gray-400 dark:text-slate-500 mt-[3px]">{{ __('messages.nothing_overdue') }}</div>
-                </div>
-            @endforelse
-            </div>
-        </div>
-        </div>
-    </div>
+            </section>
 
-    {{-- ── Three-up: next 30 days · last 6 months · by category ─────────
-         No `items-start`: the mockup's grid stretches, so the three cards
-         share a height regardless of how much each has to show. --}}
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-[18px]">
-
-        {{-- Next 30 days --}}
-        <div class="{{ $panel }} px-5 py-[18px]">
-            <div class="flex items-center justify-between mb-3.5">
-                <div class="{{ $sectionLabel }}">{{ __('messages.next_30_days') }}</div>
-                <a href="{{ route('bills.index') }}"
-                   class="text-[0.72rem] font-bold text-amber-600 dark:text-amber-400 hover:underline">{{ __('messages.view_all') }}
-                    →</a>
-            </div>
-
-            @forelse($upcoming as $bill)
-                @php $daysUntil = $bill->next_due_date ? (int) $bill->daysUntilDue() : null; @endphp
-                <div class="flex items-center gap-[11px] py-2.5 border-t border-gray-100 dark:border-slate-700/60">
-                    <div class="w-[30px] h-[30px] rounded-lg flex items-center justify-center shrink-0 bg-amber-500/[0.13] text-amber-600 dark:text-amber-400">
-                        <span class="material-icons-round text-base">{{ $bill->category?->icon ?? 'receipt' }}</span>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                        <div class="text-[0.84rem] font-semibold text-gray-900 dark:text-white truncate">{{ $bill->name }}</div>
-                        <div class="text-[0.7rem] text-gray-400 dark:text-slate-500 mt-px">
-                            @if($daysUntil !== null && $daysUntil < 0)
-                                {{ __('messages.overdue_by', ['days' => abs($daysUntil)]) }}
-                            @elseif($daysUntil === 0)
-                                {{ __('messages.due_today') }}
-                            @elseif($daysUntil !== null)
-                                {{ __('messages.in_days', ['days' => $daysUntil]) }}
-                            @endif
-                        </div>
-                    </div>
-                    <div class="text-[0.84rem] font-bold text-gray-600 dark:text-slate-300 shrink-0">
-                        {{ $currency }} {{ number_format($bill->amountDueNow(), 2) }}
-                    </div>
+            {{-- ── Income ─────────────────────────────────────────────── --}}
+            <section class="{{ $tile }}">
+                <div class="flex flex-wrap items-center justify-between gap-x-3 min-h-11">
+                    <h2 class="{{ $h2 }}"><a href="{{ route('income.index') }}" class="inline-flex items-center min-h-11 -my-2 pr-3">{{ __('messages.hero_income') }}</a></h2>
+                    <span class="text-sm lg:text-[0.9375rem] text-gray-500 dark:text-slate-400 tabular-nums">{{ __('messages.amount_of', ['amount' => num($stats['month_income_received']), 'total' => money($stats['month_income_expected'], $currency)]) }}</span>
                 </div>
-            @empty
-                <div class="border-t border-gray-100 dark:border-slate-700/60 py-8 text-center text-sm text-gray-400 dark:text-slate-500">
-                    {{ __('messages.no_upcoming') }}
-                </div>
-            @endforelse
+                @forelse($awaited as $income)
+                    <x-income-row :income="$income" tile />
+                @empty
+                    <p class="text-[0.9375rem] text-gray-500 dark:text-slate-400 py-1.5">{{ __('messages.no_income_due') }}</p>
+                @endforelse
+            </section>
         </div>
 
-        {{-- Last 6 months — paired bars, amber spend against emerald income.
-             Plain divs, not Chart.js: at six points the canvas costs more than
-             it explains, and the mockup draws it exactly this way. --}}
-        @php
-            $barMonths = array_slice($chartData['months'], -6);
-            $barSpend  = array_slice($chartData['spending'], -6);
-            $barIncome = array_slice($chartData['income'], -6);
-            $barMax    = max(array_merge($barSpend, $barIncome)) ?: 1;
-            $lastBar   = count($barMonths) - 1;
-        @endphp
-        <div class="{{ $panel }} px-5 py-[18px]">
-            <div class="{{ $sectionLabel }} mb-3.5">{{ __('messages.last_6_months') }}</div>
-            <div class="flex items-end gap-2.5 h-[150px] border-b border-gray-100 dark:border-slate-700 pb-0.5">
-                @foreach($barMonths as $i => $m)
-                    <div class="flex-1 flex items-end gap-[3px] h-full">
-                        {{-- the current month is drawn a step darker --}}
-                        <div class="flex-1 rounded-t {{ $i === $lastBar ? 'bg-amber-600' : 'bg-amber-500' }}"
-                             style="height: {{ max(1, $barSpend[$i] / $barMax * 100) }}%"
-                             title="{{ $m }} · {{ __('messages.expenses') }} {{ $currency }} {{ number_format($barSpend[$i], 2) }}"></div>
-                        <div class="flex-1 rounded-t {{ $i === $lastBar ? 'bg-emerald-400' : 'bg-emerald-500' }}"
-                             style="height: {{ max(1, $barIncome[$i] / $barMax * 100) }}%"
-                             title="{{ $m }} · {{ __('messages.income') }} {{ $currency }} {{ number_format($barIncome[$i], 2) }}"></div>
-                    </div>
-                @endforeach
-            </div>
-            <div class="flex gap-2.5 mt-[7px]">
-                @foreach($barMonths as $i => $m)
-                    <div class="flex-1 text-center text-[0.64rem] {{ $i === $lastBar ? 'font-bold text-amber-500 dark:text-amber-300' : 'font-medium text-gray-400 dark:text-slate-600' }}">
-                        {{ \Illuminate\Support\Str::before($m, ' ') }}
-                    </div>
-                @endforeach
-            </div>
-            <div class="flex gap-4 justify-center mt-3">
-                <span class="flex items-center gap-1.5 text-[0.68rem] font-medium text-gray-500 dark:text-slate-400">
-                    <span class="w-2 h-2 rounded-[2px] bg-amber-500"></span>{{ __('messages.expenses') }}
-                </span>
-                <span class="flex items-center gap-1.5 text-[0.68rem] font-medium text-gray-500 dark:text-slate-400">
-                    <span class="w-2 h-2 rounded-[2px] bg-emerald-500"></span>{{ __('messages.income') }}
-                </span>
-            </div>
-        </div>
-
-        {{-- By category --}}
-        @php
-            $catTotal  = $byCategory->sum();
-            // The mockup's own rotation, not each category's stored colour:
-            // this panel ranks magnitudes, so the bars want a consistent ramp.
-            $catColors = ['#f59e0b', '#3b82f6', '#d97706', '#34d399', '#f59e0b'];
-        @endphp
-        <div class="{{ $panel }} px-5 py-[18px]">
-            <div class="{{ $sectionLabel }} mb-3">{{ __('messages.by_category') }}</div>
-            @forelse($byCategory->take(5) as $name => $amount)
-                <div class="{{ $loop->first ? 'mt-2.5' : 'mt-3' }}">
-                    <div class="flex justify-between gap-3 text-[0.8rem] font-medium">
-                        <span class="text-gray-600 dark:text-slate-300 truncate">{{ $name }}</span>
-                        <span class="text-gray-900 dark:text-white shrink-0">{{ $currency }} {{ number_format($amount, 2) }}</span>
-                    </div>
-                    <div class="h-1.5 rounded-full bg-gray-100 dark:bg-slate-700 mt-1.5 overflow-hidden">
-                        <div class="h-full rounded-full transition-all"
-                             style="width: {{ $catTotal > 0 ? ($amount / $catTotal * 100) : 0 }}%; background: {{ $catColors[$loop->index % count($catColors)] }}"></div>
-                    </div>
+        <div class="min-w-0 hidden lg:grid lg:col-span-2 lg:grid-cols-2 xl:col-span-1 xl:flex xl:flex-col gap-3">
+            {{-- ── The month as an arc ────────────────────────────────── --}}
+            @php
+                $total = $stats['month_paid'] + $stats['month_outstanding'];
+                $lateSum = min($stats['month_late'], $stats['month_outstanding']);
+                $soon = max(0, $stats['month_outstanding'] - $lateSum);
+                $arcs = []; $at = 0;
+                foreach ([['paid', $stats['month_paid']], ['late', $lateSum], ['soon', $soon]] as [$key, $sum]) {
+                    $part = $total > 0 ? $sum / $total * 100 : 0;
+                    if ($part > 0) $arcs[] = [$key, $at, $part];
+                    $at += $part;
+                }
+                $stroke = ['paid' => 'stroke-slate-900 dark:stroke-white', 'late' => 'stroke-red-600', 'soon' => 'stroke-amber-500'];
+                $dot = ['paid' => 'bg-slate-900 dark:bg-white', 'late' => 'bg-red-600', 'soon' => 'bg-amber-500'];
+            @endphp
+            <section class="xl:flex-1 rounded-[30px] bg-white dark:bg-slate-800 px-6 py-5 flex flex-col justify-center gap-3.5">
+                <a href="{{ route('dashboard.month') }}" class="relative block w-full max-w-[330px] mx-auto">
+                    <svg viewBox="0 0 280 150" fill="none" stroke-width="16" stroke-linecap="round" class="block w-full" aria-hidden="true">
+                        <path d="M16 140 A124 124 0 0 1 264 140" pathLength="100" class="stroke-gray-100 dark:stroke-slate-700"/>
+                        @foreach($arcs as [$key, $from, $part])
+                            <path d="M16 140 A124 124 0 0 1 264 140" pathLength="100" class="{{ $stroke[$key] }}" stroke-dasharray="{{ round(max(0.1, $part - ($loop->last ? 0 : 7.5)), 2) }} 200" stroke-dashoffset="{{ round(-$from, 2) }}"/>
+                        @endforeach
+                    </svg>
+                    <span class="absolute inset-x-0 bottom-0 text-center">
+                        <x-big-amount :value="$stats['month_outstanding']" :currency="$currency" class="text-[2.375rem] leading-[1.1] text-gray-900 dark:text-white" />
+                        <span class="block text-[0.9375rem] text-gray-500 dark:text-slate-400">{{ __('messages.left_for_the_month') }}</span>
+                    </span>
+                </a>
+                <div class="space-y-1.5 text-[0.9375rem]">
+                    @foreach([['paid', __('messages.legend_paid'), $stats['month_paid']], ['late', __('messages.legend_late'), $lateSum], ['soon', __('messages.legend_soon'), $soon]] as [$key, $name, $sum])
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full {{ $dot[$key] }}"></span><span class="flex-1 text-gray-500 dark:text-slate-400">{{ $name }}</span><span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ money($sum, $currency) }}</span></div>
+                    @endforeach
                 </div>
-            @empty
-                <p class="text-sm text-gray-400 dark:text-slate-500 text-center py-8">{{ __('messages.no_bills') }}</p>
-            @endforelse
+            </section>
+
+            {{-- ── The shopping list ──────────────────────────────────── --}}
+            @if($list)
+                @php $names = $list->items()->where('checked', false)->latest('id')->limit(6)->pluck('name'); @endphp
+                <a href="{{ route('shopping-list.show', $list) }}" class="block rounded-[30px] bg-amber-500 text-slate-900 pl-[22px] pr-4 py-4">
+                    <span class="flex items-center justify-between gap-3">
+                        <span class="min-w-0"><span class="block text-[1.3125rem] font-medium tracking-[-0.03em] truncate">{{ $list->name }}</span><span class="block text-[0.9375rem]">{{ trans_choice('messages.to_buy_count', $list->pending_items_count, ['count' => $list->pending_items_count]) }}</span></span>
+                        <span class="shrink-0 w-12 h-12 rounded-full bg-slate-900/10 flex items-center justify-center"><span class="material-icons-round" aria-hidden="true">chevron_right</span></span>
+                    </span>
+                    @if($names->isNotEmpty())<span class="block mt-3 pr-2 text-[0.9375rem] leading-normal line-clamp-3">{{ $names->join(', ') }}{{ $list->pending_items_count > 6 ? ' ' . __('messages.and_more', ['count' => $list->pending_items_count - 6]) : '' }}</span>@endif
+                </a>
+            @endif
         </div>
     </div>
-
 @endsection

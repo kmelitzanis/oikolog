@@ -93,6 +93,12 @@ class Bill extends Model implements HasMedia
     }
 
     /** The most recent payment, for lists that show only that one. */
+    /** The last three payments, for the payment sheet's "last times". */
+    public function recentPayments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->latest('paid_at')->limit(3);
+    }
+
     public function latestPayment(): HasOne
     {
         return $this->hasOne(Payment::class)->latestOfMany('paid_at');
@@ -742,6 +748,14 @@ class Bill extends Model implements HasMedia
             'costVaries'       => (bool) $this->cost_varies,
             'defaultAccountId' => $this->default_account_id ?? '',
             'lastPaidAmount'   => $this->cost_varies && $known !== null ? number_format($known, 2, '.', '') : '',
+            'due'              => $this->next_due_date?->translatedFormat('l j F'),
+            // What a varying bill came to before, to compare or to pick again.
+            'recent'           => $this->cost_varies
+                ? $this->recentPayments->take(3)->map(fn (Payment $p) => [
+                    'amount' => number_format((float) $p->amount, 2, '.', ''),
+                    'month'  => $p->paid_at?->translatedFormat('M'),
+                ])->values()->all()
+                : [],
             'remainingBalance' => $this->hasPartialPayment()
                 ? number_format($this->getEffectiveRemainingBalance(), 2, '.', '')
                 : null,

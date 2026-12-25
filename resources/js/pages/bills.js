@@ -6,7 +6,10 @@ const pageLocale = () => document.documentElement.lang || undefined;
 
 window.billsPageCal = function () {
     return {
-        calOpen: true,
+        calOpen: false,
+        find: false,
+        q: '',
+        day: '',
         today: new Date(),
         current: new Date(),
         events: [],
@@ -36,7 +39,43 @@ window.billsPageCal = function () {
 
         init() {
             this.current = new Date(this.today.getFullYear(), this.today.getMonth(), 1);
+            this.day = this.dateStr(this.today);
+            this.q = this.$root.dataset.search || '';
+            this.find = this.q !== '';
+        },
+
+        /** The calendar is only asked for once someone switches to it. */
+        showCalendar() {
+            this.calOpen = true;
             this.fetchEvents();
+        },
+
+        /** Whether a row matches what is typed: accents and case aside. */
+        hit(row) {
+            const plain = (t) => t.toLocaleLowerCase('el').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ');
+            return !this.q || plain(row.dataset.name).includes(plain(this.q.trim()));
+        },
+
+        toneOf(e) {
+            const p = e.extendedProps;
+            if (p.type === 'income' || p.paid) return 'text-emerald-700 dark:text-emerald-400';
+            if (p.overdue) return 'text-red-700 dark:text-red-300';
+            return p.soon ? 'text-amber-800 dark:text-amber-400' : 'text-gray-500 dark:text-slate-400';
+        },
+        stateOf(e) {
+            return e.extendedProps.state ?? '';
+        },
+        get dayEvents() {
+            return this.events.filter((e) => e.start === this.day);
+        },
+        get dayTitle() {
+            if (!this.day) return '';
+            const [y, m, d] = this.day.split('-').map(Number);
+            const label = new Date(y, m - 1, d).toLocaleString(pageLocale(), {weekday: 'long', day: 'numeric', month: 'long'});
+            return label.charAt(0).toLocaleUpperCase(pageLocale()) + label.slice(1);
+        },
+        dayLabel(cell) {
+            return cell.day + (cell.events.length ? ': ' + cell.events.map((e) => this.eventTitle(e)).join(', ') : '');
         },
 
         prevMonth() {
@@ -49,6 +88,7 @@ window.billsPageCal = function () {
         },
         goToday() {
             this.current = new Date(this.today.getFullYear(), this.today.getMonth(), 1);
+            this.day = this.dateStr(this.today);
             this.fetchEvents();
         },
 
@@ -92,6 +132,9 @@ window.billsPageCal = function () {
             const todayStr = this.dateStr(this.today);
             return this.gridDays().map(d => {
                 const ds = this.dateStr(d);
+                const events = this.events.filter(e => e.start === ds);
+                const order = (e) => (e.extendedProps.overdue ? 0 : e.extendedProps.soon ? 1 : e.extendedProps.paid || e.extendedProps.type === 'income' ? 3 : 2);
+                const first = [...events].sort((a, b) => order(a) - order(b))[0];
                 return {
                     day: d.getDate(),
                     date: ds,
@@ -100,7 +143,10 @@ window.billsPageCal = function () {
                     currentMonth: d.getMonth() === this.month,
                     isWeekend: d.getDay() === 0 || d.getDay() === 6,
                     isToday: ds === todayStr,
-                    events: this.events.filter(e => e.start === ds),
+                    events,
+                    tone: first ? this.toneOf(first) : '',
+                    // Whole euros: there is room for a figure, not for cents.
+                    total: Math.round(events.reduce((n, e) => n + (e.extendedProps.value || 0), 0)).toLocaleString(pageLocale()),
                 };
             });
         },

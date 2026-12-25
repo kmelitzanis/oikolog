@@ -63,7 +63,7 @@ class AppServiceProvider extends ServiceProvider
         // The sidebar badge needs the overdue count on every page, so it is
         // composed into the layout rather than threaded through every
         // controller. Guarded: the layout also renders before migrations run.
-        View::composer('layouts.app', function ($view) {
+        View::composer(['layouts.app', 'dashboard.index'], function ($view) {
             try {
                 $view->with('overdueBillCount', \App\Models\Bill::overdueCountFor(\Illuminate\Support\Facades\Auth::user()));
             } catch (\Throwable $e) {
@@ -72,7 +72,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // What the mobile "+" sheet can act on directly.
-        View::composer('layouts.app', \App\View\Composers\QuickActionsComposer::class);
+        View::composer(['layouts.app', 'dashboard.index'], \App\View\Composers\QuickActionsComposer::class);
     }
 
     /**

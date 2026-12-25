@@ -8,8 +8,8 @@
     <meta property="og:title" content="Oikolog | Household finances in one place">
     <meta property="og:description" content="Open-source and self-hosted: bills, purchases, income, savings, shopping, recipes and vehicles in one place.">
     <meta property="og:type" content="website">
-    <meta property="og:image" content="screenshots/dashboard.webp">
-    <meta name="theme-color" content="#0f172a">
+    <meta property="og:image" content="https://kmelitzanis.github.io/oikolog/screenshots/dashboard.webp">
+    <meta name="theme-color" content="#f59e0b">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,19 +36,16 @@
     </script>
 
     <style>
+        /* The colours of the app: amber, anthracite and a warm light ground. */
         :root {
-            --amber: #f59e0b; --amber-2: #fbbf24;
-            --amber-soft: rgba(245, 158, 11, .14);
-            --red: #ef4444; --orange: #f97316; --emerald: #10b981; --sky: #0ea5e9;
-            --radius: 24px; --max: 1180px;
+            color-scheme: light;
+            --amber: #f59e0b; --amber-2: #fbb02d; --solid: #17181b; --solid-2: #26272b;
+            --bg: #f4f4f3; --surface: #ffffff; --tile: #efefed; --line: #e4e4e1;
+            --ink: #17181b; --ink-2: #3f4046; --muted: #63646b;
+            --red: #dc2626; --green: #047857;
+            --shadow: 0 30px 70px rgba(23, 24, 27, .16);
+            --radius: 30px; --max: 1180px;
             --ease: cubic-bezier(.2, .8, .2, 1);
-        }
-        /* One theme: dark. */
-        :root {
-            color-scheme: dark;
-            --bg: #0b1222; --bg-2: #0f172a; --surface: #1e293b; --surface-2: #273449;
-            --line: rgba(148, 163, 184, .14); --ink: #f8fafc; --ink-2: #cbd5e1; --muted: #94a3b8;
-            --shadow: 0 40px 100px rgba(0, 0, 0, .55); --grid: rgba(148, 163, 184, .06);
         }
 
         *, *::before, *::after { box-sizing: border-box; }
@@ -80,10 +77,9 @@
         @keyframes beam { 0% { transform: scaleX(1); } 40% { transform: scaleX(.35); } 100% { transform: scaleX(1); } }
 
         /* ── Nav ────────────────────────────────────────────── */
-        nav { position: sticky; top: 0; z-index: 30; transition: background .3s ease, border-color .3s ease; border-bottom: 1px solid transparent; }
-        nav.scrolled { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-                       background: color-mix(in srgb, var(--bg) 75%, transparent); border-bottom-color: var(--line); }
-        nav .wrap { display: flex; align-items: center; gap: 18px; height: 68px; }
+        nav { position: sticky; top: 0; z-index: 30; padding: 12px 12px 0; margin-bottom: -72px; }
+        nav.scrolled .wrap { box-shadow: 0 10px 34px rgba(23, 24, 27, .12); }
+        nav .wrap { display: flex; align-items: center; gap: 18px; height: 60px; padding: 0 10px 0 24px; border-radius: 999px; background: var(--surface); transition: box-shadow .3s ease; }
         .nav-links { display: flex; gap: 24px; margin-left: 16px; font-size: .9rem; font-weight: 500; color: var(--ink-2); }
         .nav-links a { position: relative; }
         .nav-links a::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 2px; border-radius: 2px;
@@ -91,54 +87,46 @@
         .nav-links a:hover { color: var(--ink); }
         .nav-links a:hover::after { transform: scaleX(1); }
         .nav-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-        .chip-btn { height: 38px; min-width: 38px; padding: 0 11px; border-radius: 11px; border: 1px solid var(--line);
-                    background: var(--surface); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center;
-                    gap: 6px; font: 600 .8rem/1 inherit; cursor: pointer; transition: color .2s ease, transform .2s ease; }
-        .chip-btn:hover { color: var(--ink); transform: translateY(-1px); }
-        .chip-btn .mi { font-size: 18px; transition: transform .5s var(--ease); }
+        .chip-btn { height: 42px; min-width: 42px; padding: 0 16px; border-radius: 999px; background: var(--tile); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 7px; font: 500 .875rem/1 inherit; cursor: pointer; transition: background .2s ease; }
+        .chip-btn:hover { background: var(--line); }
 
         /* ── Buttons ───────────────────────────────────────── */
-        .btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; height: 50px; padding: 0 22px;
-               border-radius: 15px; font-weight: 700; font-size: .95rem; transition: transform .25s var(--ease), box-shadow .25s ease, background .2s ease; }
-        .btn .mi { font-size: 20px; transition: transform .3s var(--ease); }
-        .btn:hover { transform: translateY(-2px); }
-        .btn:hover .mi { transform: translateX(2px) rotate(-8deg); }
-        .btn-primary { background: var(--amber); color: #0f172a; box-shadow: 0 12px 34px rgba(245, 158, 11, .38); }
-        .btn-primary:hover { background: var(--amber-2); box-shadow: 0 16px 44px rgba(245, 158, 11, .5); }
-        /* A light sweep across the primary button every few seconds. */
-        .btn-primary::after { content: ''; position: absolute; inset: 0; transform: translateX(-120%) skewX(-20deg);
-                              background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: sweep 5s ease-in-out 2s infinite; }
-        @keyframes sweep { 0%, 70% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(220%) skewX(-20deg); } }
-        .btn-ghost { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+        .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 54px; padding: 0 26px; border-radius: 999px; font-weight: 500; font-size: 1rem; transition: background .2s ease; }
+        .btn .mi { font-size: 20px; }
+
+        .btn-primary { background: var(--amber); color: var(--ink); }
+        .btn-primary:hover { background: var(--amber-2); }
+        .btn-ghost { background: var(--surface); color: var(--ink); }
+        .btn-ghost:hover { background: var(--tile); }
+        /* On amber the main button is the anthracite one, as in the app. */
+        .hero .btn-primary, .band .btn-primary { background: var(--solid); color: #fff; }
+        .hero .btn-primary:hover, .band .btn-primary:hover { background: var(--solid-2); }
+        a:focus-visible, button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
         /* ── Hero ──────────────────────────────────────────── */
-        .hero { position: relative; padding: 56px 0 30px; overflow: clip; } /* clip, not hidden: hidden would break the sticky pin */
+        .hero { position: relative; padding: 148px 0 34px; overflow: clip; background: var(--amber); border-radius: 0 0 48px 48px; } /* clip, not hidden: hidden would break the sticky pin */
         .hero-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-        .hero-bg::before { content: ''; position: absolute; inset: 0;
-                           background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-                           background-size: 48px 48px; mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
-                           -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%); }
-        .orb { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; animation: drift 18s ease-in-out infinite alternate; }
-        .orb.a { width: 520px; height: 520px; background: rgba(245,158,11,.35); top: -180px; right: -120px; }
-        .orb.b { width: 420px; height: 420px; background: rgba(16,185,129,.18); top: 260px; left: -180px; animation-duration: 22s; }
-        .orb.c { width: 360px; height: 360px; background: rgba(99,102,241,.16); top: 120px; left: 40%; animation-duration: 26s; }
-        @keyframes drift { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(-60px, 40px) scale(1.12); } }
+        /* The four ledger beams of the logo, large and quiet. */
+        .hero-bg i { position: absolute; right: -90px; height: 74px; border-radius: 999px; background: rgba(23, 24, 27, .05); }
+        .hero-bg i:nth-child(1) { top: 120px; width: 290px; }
+        .hero-bg i:nth-child(2) { top: 226px; width: 370px; }
+        .hero-bg i:nth-child(3) { top: 332px; width: 320px; }
+        .hero-bg i:nth-child(4) { top: 438px; width: 370px; background: rgba(255, 255, 255, .2); }
 
         .hero-copy { position: relative; text-align: center; max-width: 980px; margin: 0 auto; }
-        .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 8px; border-radius: 999px;
-                   background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); font-size: .8rem; font-weight: 600; }
-        .eyebrow b { white-space: nowrap; flex-shrink: 0; background: var(--amber); color: #0f172a; border-radius: 999px; padding: 3px 9px; font-size: .7rem; font-weight: 800; }
-        h1 { font-size: clamp(2.5rem, 6.2vw, 4.6rem); line-height: 1.02; letter-spacing: -.045em; margin: 22px 0 20px; font-weight: 800; }
-        h1 .line { display: block; overflow: hidden; padding-bottom: .08em; }
+        .eyebrow { display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px 6px 6px; border-radius: 999px; background: rgba(23, 24, 27, .08); color: var(--ink); font-size: .875rem; font-weight: 500; }
+        .eyebrow b { white-space: nowrap; flex-shrink: 0; background: var(--solid); color: #fff; border-radius: 999px; padding: 5px 12px; font-weight: 500; }
+        h1 { font-size: clamp(2.6rem, 6.4vw, 5rem); line-height: 1.02; letter-spacing: -.055em; margin: 22px 0 20px; font-weight: 500; }
+        h1 .line { display: block; overflow: hidden; padding: 0 .06em .12em; }
         h1 .line > span { display: inline-block; }
         .js h1 .line > span { transform: translateY(105%); }
         /* The headline rises once the intro has opened the page. */
         .js:not(.intro-pending):not(.intro-running) h1 .line > span { animation: rise .9s var(--ease) forwards; animation-delay: var(--d, .1s); }
 
         /* ── Cinematic intro ─────────────────────────────────────── */
-        .intro-pending body { background: #05070f; }
+        .intro-pending body { background: #0c0d0f; }
         .intro-pending body > *:not(.intro) { opacity: 0; }
-        .intro { position: fixed; inset: 0; z-index: 100; background: radial-gradient(ellipse at 50% 45%, #0b1222 0%, #05070f 70%);
+        .intro { position: fixed; inset: 0; z-index: 100; background: radial-gradient(ellipse at 50% 45%, #1d1e22 0%, #0c0d0f 70%);
                  --r: 0px; cursor: pointer;
                  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent var(--r), #000 calc(var(--r) + 1px));
                  mask-image: radial-gradient(circle at 50% 50%, transparent var(--r), #000 calc(var(--r) + 1px)); }
@@ -148,84 +136,70 @@
         .intro-flash { position: absolute; inset: 0; background: #fff7e6; opacity: 0; pointer-events: none; }
         .intro-ring { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
                       border: 2px solid #f59e0b; box-shadow: 0 0 40px #f59e0b, inset 0 0 30px rgba(245,158,11,.5); opacity: 0; transform: scale(0); }
-        .intro-tag { position: absolute; left: 0; right: 0; top: 60%; text-align: center; color: #94a3b8;
-                     font-size: .78rem; font-weight: 700; letter-spacing: .25em; text-transform: uppercase; opacity: 0; }
-        .intro-skip { position: absolute; right: 22px; bottom: 20px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
-                      color: #cbd5e1; font: 600 .78rem/1 Inter, system-ui, sans-serif; padding: 9px 14px; border-radius: 10px; cursor: pointer; opacity: 0; }
-        .intro-skip:hover { color: #fff; }
+        .intro-tag { position: absolute; left: 0; right: 0; top: 60%; text-align: center; color: #a9aab0;
+                     font-size: 1rem; font-weight: 500; opacity: 0; }
+        .intro-skip { position: absolute; right: 22px; bottom: 20px; background: rgba(255,255,255,.1); border: 0;
+                      color: #fff; font: 500 .875rem/1 Inter, system-ui, sans-serif; padding: 14px 20px; border-radius: 999px; cursor: pointer; opacity: 0; }
+        .intro-skip:hover { background: rgba(255,255,255,.18); }
         @media (max-width: 700px) {
             .intro-mark { width: 64px; height: 96px; margin: -48px 0 0 -32px; }
-            .intro-tag { font-size: .62rem; letter-spacing: .14em; padding: 0 24px; line-height: 1.8; }
+            .intro-tag { font-size: .875rem; padding: 0 24px; line-height: 1.6; }
             .intro-skip { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); }
         }
         @keyframes rise { to { transform: none; } }
-        h1 em { font-style: normal; background: linear-gradient(90deg, #f59e0b, #fbbf24, #f97316, #f59e0b); background-size: 300% 100%;
-                -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 8s linear infinite; }
-        @keyframes shimmer { to { background-position: 300% 0; } }
-        .lead { font-size: 1.15rem; color: var(--ink-2); max-width: 40rem; margin: 0 auto 30px; }
+        h1 em { font-style: normal; color: rgba(23, 24, 27, .66); }
+        .lead { font-size: 1.18rem; color: var(--ink); max-width: 40rem; margin: 0 auto 30px; text-wrap: pretty; }
         .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
-        .hero-meta { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin-top: 24px; font-size: .84rem; color: var(--muted); }
+        .hero-meta { display: flex; flex-wrap: wrap; gap: 10px 22px; justify-content: center; margin-top: 24px; font-size: .92rem; color: var(--ink); }
         .hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
-        .hero-meta .mi { font-size: 17px; color: var(--emerald); }
+        .hero-meta .mi { font-size: 18px; }
 
         /* Stage: a browser frame with the real dashboard, a phone overlapping it,
            and a couple of floating chips. Tilts toward the pointer. */
         .stage { position: relative; margin: 56px auto 0; max-width: 1080px; perspective: 1800px; }
         .stage-inner { position: relative; transform-style: preserve-3d; transition: transform .6s var(--ease);
                        transform: rotateX(var(--rx, 8deg)) rotateY(var(--ry, 0deg)); }
-        .browser { border-radius: 18px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
-        .browser-bar { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
-        .browser-bar i { width: 11px; height: 11px; border-radius: 50%; background: #ef4444; opacity: .85; }
-        .browser-bar i:nth-child(2) { background: #f59e0b; } .browser-bar i:nth-child(3) { background: #10b981; }
-        .browser-bar .url { margin: 0 auto; transform: translateX(-24px); font-size: .74rem; color: var(--muted); background: var(--bg-2);
-                            padding: 4px 14px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; }
-        .browser-bar .url .mi { font-size: 13px; color: var(--emerald); }
-        .shot { position: relative; aspect-ratio: 1440 / 900; background: var(--bg-2); }
+        .browser { border-radius: 26px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow); }
+        .browser-bar { display: flex; align-items: center; gap: 7px; height: 42px; padding: 0 18px; }
+        .browser-bar i { width: 10px; height: 10px; border-radius: 50%; background: #dcdcd8; }
+        .browser-bar .url { margin: 0 auto; transform: translateX(-24px); font-size: .8rem; color: var(--muted); background: var(--tile); padding: 4px 16px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
+        .browser-bar .url .mi { font-size: 13px; }
+        .shot { position: relative; aspect-ratio: 1440 / 900; background: var(--bg); }
         .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; transition: opacity .6s ease; }
 
-        .phone { position: absolute; right: -2%; bottom: -6%; width: 17%; min-width: 120px; border-radius: 34px; padding: 9px;
-                 background: #0b1222; border: 1px solid rgba(148,163,184,.25); box-shadow: 0 40px 80px rgba(0,0,0,.5);
-                 transform: translateZ(50px); animation: bob 6s ease-in-out infinite; }
-        .phone::before { content: ''; position: absolute; top: 15px; left: 50%; width: 30%; height: 18px; transform: translateX(-50%);
-                         background: #000; border-radius: 12px; z-index: 2; }
-        .phone img { border-radius: 26px; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; }
+        .phone { position: absolute; right: -2%; bottom: -6%; width: 17%; min-width: 120px; border-radius: 34px; padding: 7px; background: var(--solid); box-shadow: 0 30px 60px rgba(23, 24, 27, .32); transform: translateZ(50px); animation: bob 6s ease-in-out infinite; }
+        .phone img { border-radius: 27px; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; }
         @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -12px; } }
 
-        .float-chip { position: absolute; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 16px;
-                      background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-                      border: 1px solid var(--line); box-shadow: 0 20px 40px rgba(0,0,0,.25); font-size: .8rem; font-weight: 700; color: var(--ink);
-                      transform: translateZ(120px); animation: bob 7s ease-in-out infinite; }
-        .float-chip .ic { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
-        .float-chip small { display: block; font-weight: 500; color: var(--muted); font-size: .7rem; }
-        .chip-a { left: -4%; top: 18%; animation-delay: -2s; }
-        .chip-a .ic { background: rgba(16,185,129,.16); color: var(--emerald); }
+        .float-chip { position: absolute; display: flex; align-items: center; gap: 11px; padding: 10px 20px 10px 10px; border-radius: 999px; background: var(--solid); box-shadow: 0 20px 40px rgba(23, 24, 27, .25); font-size: .875rem; font-weight: 500; color: #fff; transform: translateZ(120px); animation: bob 7s ease-in-out infinite; }
+        .float-chip .ic { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--amber); color: var(--ink); }
+        .float-chip small { display: block; font-weight: 400; color: #c3c4c9; font-size: .8rem; }
+        .chip-a { left: -5%; top: -3%; animation-delay: -2s; }
+
         .chip-b { left: 6%; bottom: -6%; animation-delay: -4s; }
-        .chip-b .ic { background: rgba(245,158,11,.16); color: var(--amber); }
 
         /* ── Shards: interface pieces around the window ─────────── */
-        .shard { position: absolute; z-index: 3; border-radius: 16px; padding: 12px 14px; font-size: .78rem; color: var(--ink);
-                 background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-                 border: 1px solid var(--line); box-shadow: 0 24px 50px rgba(0,0,0,.28); will-change: transform, opacity; }
-        .shard-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; font-size: .78rem; margin-bottom: 8px; }
-        .shard-head b { background: rgba(239,68,68,.15); color: #ef4444; border-radius: 8px; padding: 1px 7px; font-size: .7rem; }
-        .shard-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); color: var(--ink-2); }
-        .shard-row em { margin-left: auto; font-style: normal; font-weight: 700; color: var(--ink); }
-        .shard-row .dot { width: 7px; height: 7px; border-radius: 50%; }
-        .shard-big { font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em; }
-        .shard-bar { height: 6px; border-radius: 9px; background: var(--surface-2); overflow: hidden; margin: 6px 0; }
-        .shard-bar i { display: block; width: 68%; height: 100%; border-radius: inherit; background: #10b981; }
-        .shard small { color: var(--muted); font-size: .68rem; }
+        .shard { position: absolute; z-index: 3; border-radius: 24px; padding: 16px 18px; font-size: .85rem; color: var(--ink); background: var(--surface); box-shadow: 0 24px 50px rgba(23, 24, 27, .2); will-change: transform, opacity; }
+        .shard-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 500; font-size: .95rem; margin-bottom: 8px; }
+        .shard-head b { color: var(--red); font-weight: 500; font-size: .8rem; }
+        .shard-row { display: flex; align-items: center; gap: 9px; padding: 6px 0; color: var(--ink); }
+        .shard-row em { margin-left: auto; font-style: normal; font-weight: 500; }
+        .shard-row .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); }
+        .shard-big { font-size: 1.6rem; font-weight: 500; letter-spacing: -.04em; }
+        .shard-bar { height: 7px; border-radius: 9px; background: var(--tile); overflow: hidden; margin: 6px 0 8px; }
+        .shard-bar i { display: block; width: 68%; height: 100%; border-radius: inherit; background: var(--amber); }
+        .shard small { color: var(--muted); font-size: .8rem; }
         .s-attn { width: 220px; right: -7%; top: 10%; }
         .s-env  { width: 210px; left: -8%; top: 46%; }
         .s-obd  { display: flex; align-items: center; gap: 10px; right: 16%; bottom: -7%; }
-        .s-obd b { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
+        .s-obd b { font-weight: 500; }
         .s-obd small { display: block; }
         .s-obd .mi { font-size: 22px; }
 
         /* ── Pinned hero (anime.js on, wide screens) ───────────────
            The block is three screens tall; its content sticks to the
            viewport while the scroll drives the assembly timeline. */
-        .anime-on .hero { padding: 0; }
+        .anime-on .hero { padding: 0 0 34px; }
         .anime-on .hero-pin { height: 260vh; }
         .anime-on .hero-sticky { position: sticky; top: 0; height: 100vh; }
         .anime-on .hero-copy { position: absolute; left: 0; right: 0; top: calc(68px + 7vh); z-index: 4; }
@@ -234,44 +208,41 @@
         .anime-on .phone, .anime-on .float-chip { animation: none; }
         .anime-on .ticker { margin-top: 0; }
         .stage-glow { position: absolute; inset: -12% -8%; border-radius: 50%; pointer-events: none; z-index: -1; opacity: 0;
-                      background: radial-gradient(closest-side, rgba(245,158,11,.30), transparent 70%); filter: blur(30px); }
+                      background: radial-gradient(closest-side, rgba(255,255,255,.45), transparent 70%); filter: blur(30px); }
         @media (max-width: 980px) { .shard { display: none; } }
 
         /* ── Ticker of what it tracks ────────────────────────── */
-        .ticker { margin-top: 110px; padding: 18px 0; border-block: 1px solid var(--line); overflow: hidden; position: relative;
+        .ticker { margin-top: 110px; padding: 18px 0; overflow: hidden; position: relative;
                   mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
                   -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
         .ticker-track { display: flex; gap: 44px; width: max-content; animation: scroll-x 40s linear infinite; }
-        .ticker span { display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font-weight: 600; font-size: .95rem; white-space: nowrap; }
-        .ticker .mi { color: var(--amber); font-size: 20px; }
+        .ticker span { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 500; font-size: 1rem; white-space: nowrap; }
+        .ticker .mi { font-size: 20px; }
         @keyframes scroll-x { to { transform: translateX(-50%); } }
 
         /* ── Sections ─────────────────────────────────────── */
         section { padding: 100px 0; position: relative; }
         .sec-head { max-width: 660px; margin-bottom: 44px; }
         .sec-head.center { margin-left: auto; margin-right: auto; text-align: center; }
-        .kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--amber); font-weight: 800; font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; }
-        .kicker::before { content: ''; width: 18px; height: 2px; background: currentColor; border-radius: 2px; }
-        h2 { font-size: clamp(1.9rem, 3.8vw, 2.8rem); letter-spacing: -.035em; line-height: 1.1; margin: 12px 0 14px; }
+        .kicker { color: var(--muted); font-size: 1rem; }
+
+        h2 { font-size: clamp(2rem, 4.2vw, 3.1rem); font-weight: 500; letter-spacing: -.05em; line-height: 1.06; margin: 8px 0 14px; text-wrap: balance; }
         .sec-head p { color: var(--ink-2); margin: 0; font-size: 1.06rem; }
 
         /* ── Tour: tabs + screenshot, auto-advancing ─────────── */
         .tour { display: grid; grid-template-columns: 340px 1fr; gap: 28px; align-items: center; }
         .tabs { display: grid; gap: 8px; }
-        .tab { position: relative; text-align: left; border: 1px solid transparent; background: transparent; color: var(--ink);
-               padding: 16px 18px; border-radius: 18px; cursor: pointer; font: inherit; overflow: hidden;
-               transition: background .3s ease, border-color .3s ease; }
+        .tab { position: relative; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 14px 16px; border-radius: 26px; cursor: pointer; font: inherit; overflow: hidden; transition: background .3s ease; }
         .tab:hover { background: var(--surface); }
-        .tab.on { background: var(--surface); border-color: var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.12); }
-        .tab-title { display: flex; align-items: center; gap: 10px; font-weight: 700; }
-        .tab-title .mi { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
-                         background: var(--surface-2); color: var(--muted); font-size: 19px; transition: background .3s ease, color .3s ease; }
-        .tab.on .tab-title .mi { background: var(--amber-soft); color: var(--amber); }
+        .tab.on { background: var(--surface); }
+        .tab-title { display: flex; align-items: center; gap: 12px; font-weight: 500; font-size: 1.06rem; letter-spacing: -.02em; }
+        .tab-title .mi { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--surface); color: var(--ink); font-size: 21px; flex-shrink: 0; transition: background .3s ease; }
+        .tab.on .tab-title .mi { background: var(--amber); }
         .tab-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease); }
         .tab-body > div { overflow: hidden; }
-        .tab-body p { margin: 8px 0 2px 44px; color: var(--muted); font-size: .9rem; }
+        .tab-body p { margin: 6px 0 8px 54px; color: var(--muted); font-size: .95rem; }
         .tab.on .tab-body { grid-template-rows: 1fr; }
-        .tab-progress { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; border-radius: 2px; background: var(--line); opacity: 0; }
+        .tab-progress { position: absolute; left: 70px; right: 24px; bottom: 6px; height: 3px; border-radius: 3px; background: var(--tile); opacity: 0; }
         .tab.on .tab-progress { opacity: 1; }
         .tab-progress i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--amber); }
         .tab.on.running .tab-progress i { animation: fill var(--dur, 6s) linear forwards; }
@@ -281,43 +252,37 @@
         .tour-view .shot img.on { opacity: 1; transform: none; }
 
         /* ── Features ─────────────────────────────────────── */
-        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-        .card { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-                padding: 24px; transition: transform .35s var(--ease), border-color .3s ease; }
-        /* Spotlight that follows the pointer (--mx/--my set from JS). */
-        .card::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .3s ease; pointer-events: none;
-                        background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(245,158,11,.14), transparent 70%); }
-        .card:hover::before { opacity: 1; }
-        .card:hover { transform: translateY(-4px); border-color: rgba(245, 158, 11, .35); }
-        .card .ic { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
-                    background: var(--amber-soft); color: var(--amber); margin-bottom: 16px; transition: transform .4s var(--ease); }
-        .card:hover .ic { transform: scale(1.08) rotate(-6deg); }
-        .card .ic .mi { font-size: 24px; }
-        .card h3 { font-size: 1.03rem; margin: 0 0 6px; letter-spacing: -.01em; position: relative; }
-        .beta { display: inline-block; vertical-align: 2px; margin-left: 4px; padding: 2px 7px; border-radius: 999px;
-                font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
-                color: #38bdf8; background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.3); }
-        .card p { margin: 0; color: var(--muted); font-size: .89rem; position: relative; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+        .card { border-radius: var(--radius); background: var(--surface); padding: 24px; }
+        .card.wide { grid-column: span 2; }
+        .card.amber { background: var(--amber); }
+        .card.dark { background: var(--solid); color: #fff; }
+        .card.amber p { color: var(--ink); }
+        .card.dark p { color: #c3c4c9; }
+        .card.amber .ic { background: rgba(23, 24, 27, .1); }
+        .card.dark .ic { background: var(--amber); color: var(--ink); }
+        .card.wide h3 { font-size: 1.6rem; letter-spacing: -.04em; }
+        .card.wide p { font-size: 1.03rem; max-width: 30em; }
+        .card .ic { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--tile); margin-bottom: 18px; }
+
+        .card .ic .mi { font-size: 23px; }
+        .card h3 { font-size: 1.18rem; font-weight: 500; margin: 0 0 6px; letter-spacing: -.03em; }
+        .beta { display: inline-block; vertical-align: 2px; margin-left: 4px; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 500; letter-spacing: 0; background: var(--tile); color: var(--ink-2); }
+        .card p { margin: 0; color: var(--muted); font-size: .95rem; }
 
         /* ── Showcase rows ─────────────────────────────────── */
         .showcase { display: grid; gap: 110px; }
         .sc-row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: center; }
         .sc-row.flip .sc-copy { order: 2; }
         .sc-copy p { color: var(--ink-2); font-size: 1.06rem; margin: 0; }
-        .sc-copy .checks .mi { color: var(--amber); }
+        .sc-copy .checks .mi { color: var(--ink); }
         .sc-shot { position: relative; }
-        .sc-shot::before { content: ''; position: absolute; inset: 8% -6% -8% 6%; border-radius: 28px; z-index: -1;
-                           background: radial-gradient(closest-side, rgba(245,158,11,.22), transparent 75%); filter: blur(20px); }
-        .sc-row.flip .sc-shot::before { inset: 8% 6% -8% -6%; }
-        .sc-shot .browser { transition: transform .6s var(--ease); }
-        .sc-shot:hover .browser { transform: translateY(-6px) rotate(-.4deg); }
         .providers { margin-top: 90px; display: grid; gap: 14px; overflow: hidden;
                      mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
                      -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
         .prov-track { display: flex; gap: 12px; width: max-content; animation: scroll-x 60s linear infinite; }
         .prov-row.rev .prov-track { animation-direction: reverse; animation-duration: 70s; }
-        .prov-track span { padding: 10px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
-                           font-weight: 700; font-size: .95rem; color: var(--ink-2); white-space: nowrap; }
+        .prov-track span { padding: 11px 20px; border-radius: 999px; background: var(--surface); font-weight: 500; font-size: 1rem; color: var(--ink); white-space: nowrap; }
         @media (max-width: 980px) {
             .sc-row { grid-template-columns: 1fr; gap: 28px; }
             .sc-row.flip .sc-copy { order: 0; }
@@ -334,77 +299,66 @@
         .phones .p2 { animation-delay: -3s; }
         .phones:focus-visible { outline: 2px solid var(--amber); outline-offset: 6px; border-radius: 20px; }
         .checks { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 14px; }
-        .checks li { display: flex; gap: 12px; color: var(--ink-2); font-size: .97rem; }
-        .checks .mi { color: var(--emerald); font-size: 21px; flex-shrink: 0; margin-top: 1px; }
+        .checks li { display: flex; gap: 12px; color: var(--ink-2); font-size: 1rem; }
+        .checks .mi { color: var(--ink); font-size: 21px; flex-shrink: 0; margin-top: 2px; }
 
         /* ── Self-hosted panels ────────────────────────────── */
         .split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 30px; }
+        .panel { background: var(--surface); border-radius: var(--radius); padding: 34px; }
+        .panel.dark { background: var(--solid); color: #fff; }
+        .panel.dark .kicker, .panel.dark p, .panel.dark li { color: #c3c4c9 !important; }
+        .panel.dark .checks .mi { color: var(--amber); }
 
         /* ── Install ───────────────────────────────────────── */
         .steps { counter-reset: s; display: grid; gap: 16px; }
         .step { display: grid; grid-template-columns: 42px 1fr; gap: 14px; align-items: start; }
-        .step::before { counter-increment: s; content: counter(s); width: 42px; height: 42px; border-radius: 13px; display: flex;
-                        align-items: center; justify-content: center; background: var(--amber); color: #0f172a; font-weight: 800; }
+        .step::before { counter-increment: s; content: counter(s); width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--amber); color: var(--ink); font-weight: 500; }
         .step.flash .code { animation: step-glow 1.6s var(--ease); }
         .step.flash::before { animation: step-pop .6s var(--ease); }
-        @keyframes step-glow { 0% { box-shadow: 0 0 0 0 rgba(245,158,11,0); border-color: rgba(148,163,184,.18); }
-                               30% { box-shadow: 0 0 0 4px rgba(245,158,11,.35); border-color: #f59e0b; }
-                               100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); border-color: rgba(148,163,184,.18); } }
+        @keyframes step-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); } 30% { box-shadow: 0 0 0 5px rgba(245, 158, 11, .55); } }
         @keyframes step-pop { 50% { transform: scale(1.18); } }
-        .step h4 { margin: 9px 0 9px; font-size: 1rem; }
-        .code { position: relative; background: #0b1222; color: #e2e8f0; border: 1px solid rgba(148,163,184,.18); border-radius: 14px;
-                padding: 14px 52px 14px 16px; font: 500 .84rem/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .step h4 { margin: 9px 0 9px; font-size: 1.1rem; font-weight: 500; letter-spacing: -.02em; }
+        .code { position: relative; background: var(--solid); color: #f4f4f3; border-radius: 22px; padding: 18px 64px 18px 20px; font: 500 .84rem/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
         .step > div { min-width: 0; }
-        .code .c { color: #64748b; }
-        .copy { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 9px; border: 1px solid rgba(148,163,184,.2);
-                background: #1e293b; color: #cbd5e1; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform .2s ease; }
-        .copy:hover { transform: scale(1.06); }
+        .code .c { color: #a9aab0; }
+        .copy { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background .2s ease; }
+        .copy:hover { background: rgba(255, 255, 255, .2); }
         .copy .mi { font-size: 17px; }
         .note { font-size: .86rem; color: var(--muted); margin-top: 18px; }
-        .note a { color: var(--amber); font-weight: 600; }
+        .note a { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 
         /* ── More projects ─────────────────────────────────── */
         .projects { display: grid; gap: 20px; }
-        .project { display: grid; grid-template-columns: 1fr 1.25fr; gap: 36px; align-items: center; padding: 34px;
-                   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); position: relative; overflow: hidden; }
-        .project::before { content: ''; position: absolute; width: 420px; height: 420px; left: -160px; bottom: -220px; border-radius: 50%;
-                           background: radial-gradient(circle, var(--accent-soft, rgba(59,130,246,.22)), transparent 65%); pointer-events: none; }
-        .project > * { position: relative; min-width: 0; }
+        .project { display: grid; grid-template-columns: 1fr 1.25fr; gap: 36px; align-items: center; padding: 34px; background: var(--surface); border-radius: var(--radius); }
+        .project > * { min-width: 0; }
         .project-head { display: flex; align-items: center; gap: 14px; }
-        .project-head img { width: 56px; height: 56px; border-radius: 15px; box-shadow: 0 10px 26px rgba(0,0,0,.35); }
-        .project-head h3 { margin: 0; font-size: 1.45rem; letter-spacing: -.01em; }
+        .project-head img { width: 56px; height: 56px; border-radius: 15px; }
+        .project-head h3 { margin: 0; font-size: 1.6rem; font-weight: 500; letter-spacing: -.04em; }
         .project-head span { color: var(--muted); font-size: .85rem; }
         .project p { color: var(--ink-2); margin: 18px 0 0; }
         .project .checks { margin-top: 18px; gap: 11px; }
-        .project .checks .mi { color: var(--accent, #3b82f6); }
+        .project .checks .mi { color: var(--ink); }
         .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-        .tags span { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink-2); font-size: .76rem; font-weight: 600; }
+        .tags span { padding: 6px 13px; border-radius: 999px; background: var(--tile); color: var(--ink-2); font-size: .85rem; }
+        .project .btn-ghost { background: var(--tile); }
         .project .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; justify-content: flex-start; padding: 0; }
-        .project-shot { border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #111;
-                        transition: transform .6s var(--ease); }
+        .project-shot { border-radius: 22px; overflow: hidden; background: #111; transition: transform .6s var(--ease); }
         .project:hover .project-shot { transform: translateY(-6px) rotate(-.4deg); }
 
         /* ── Closing band + footer ─────────────────────────── */
-        .band { border-radius: 32px; padding: 64px 40px; text-align: center; position: relative; overflow: hidden;
-                background: linear-gradient(135deg, #0f172a, #1e293b); color: #f8fafc; border: 1px solid rgba(245,158,11,.25); }
-        .band::after { content: ''; position: absolute; width: 520px; height: 520px; right: -140px; top: -200px; border-radius: 50%;
-                       background: radial-gradient(circle, rgba(245,158,11,.32), transparent 65%); animation: drift 14s ease-in-out infinite alternate; }
-        .band h2 { color: #fff; position: relative; }
-        .band p { color: #cbd5e1; position: relative; max-width: 560px; margin: 0 auto 26px; }
-        .band .cta { position: relative; }
-        .band .btn-ghost { background: rgba(255,255,255,.06); color: #fff; border-color: rgba(255,255,255,.15); }
-        footer { padding: 40px 0 56px; color: var(--muted); font-size: .85rem; }
+        .band { border-radius: 48px; padding: 72px 40px; text-align: center; background: var(--amber); }
+
+        .band p { max-width: 560px; margin: 0 auto 26px; font-size: 1.06rem; }
+
+        footer { padding: 40px 0 56px; color: var(--muted); font-size: .92rem; }
         footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
         footer .links { display: flex; flex-wrap: wrap; gap: 20px; margin-left: auto; align-items: center; }
+        footer .links a { display: inline-flex; align-items: center; min-height: 40px; }
         footer a:hover { color: var(--ink); }
-        /* Support link: present, not pushy. */
-        /* Buy me a coffee: the familiar yellow pill, kept small. */
-        .bmc { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 10px; border-radius: 999px;
-               background: #ffdd00; color: #0f172a !important; font: 400 1.15rem/1 'Cookie', 'Inter', system-ui, sans-serif;
-               box-shadow: 0 6px 18px rgba(255,221,0,.18); transition: transform .25s var(--ease), box-shadow .25s ease; }
+                /* Buy me a coffee: the familiar yellow pill, kept small. */
+        .bmc { gap: 7px; height: 42px; padding: 0 18px 0 13px; border-radius: 999px; background: #ffdd00; color: #17181b !important; font: 400 1.25rem/1 'Cookie', 'Inter', system-ui, sans-serif; }
         .bmc svg { width: 20px; height: 20px; flex-shrink: 0; transition: transform .4s var(--ease); }
-        .bmc:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(255,221,0,.32); }
+
         .bmc:hover svg { transform: rotate(-12deg); }
 
         /* ── Responsive ────────────────────────────────────── */
@@ -420,20 +374,22 @@
         }
         @media (max-width: 640px) {
             .nav-links, .nav-right .gh-label { display: none; }
-            .hero { padding-top: 34px; }
-            .eyebrow { font-size: .7rem; text-align: left; line-height: 1.4; max-width: 100%; }
+            .hero { padding-top: 112px; border-radius: 0 0 36px 36px; }
+            .eyebrow { font-size: .82rem; text-align: left; line-height: 1.4; max-width: 100%; }
+            .card.wide { grid-column: auto; }
+            .hero-bg, .browser-bar i { display: none; }
+            .browser-bar .url { transform: none; }
             .stage { margin-top: 40px; }
             .stage-inner { transform: none !important; }
             .phone { width: 30%; min-width: 0; padding: 5px; border-radius: 20px; right: -3%; bottom: -10%; }
             .phone img { border-radius: 16px; }
-            .phone::before { display: none; }
             .grid { grid-template-columns: 1fr; }
             section { padding: 72px 0; }
             .ticker { margin-top: 80px; }
             .phones { height: 470px; }
             .phones .phone { width: 210px; }
             .phones .back { left: 36%; }
-            .band { padding: 44px 22px; }
+            .band { padding: 52px 22px; border-radius: 36px; }
             .project { padding: 24px 20px; gap: 26px; }
             footer .links { margin-left: 0; }
         }
@@ -476,12 +432,12 @@
 </nav>
 
 <header class="hero">
-    <div class="hero-bg" aria-hidden="true"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
+    <div class="hero-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <!-- On wide screens with anime.js loaded, this block is pinned while the
          page scrolls through it, and the scroll assembles the stage. -->
     <div class="hero-pin" id="hero-pin"><div class="hero-sticky wrap">
         <div class="hero-copy" id="hero-copy">
-            <span class="eyebrow"><b>GPL-3.0</b> <span>Open source · Self-hosted · Free</span></span>
+            <span class="eyebrow"><b>Version 2</b> <span>Open source, self-hosted, free</span></span>
             <h1>
                 <span class="line"><span style="--d:.1s">Your household finances,</span></span>
                 <span class="line"><span style="--d:.25s"><em>in one place.</em></span></span>
@@ -504,29 +460,29 @@
                 <div class="browser">
                     <div class="browser-bar"><i></i><i></i><i></i><span class="url"><span class="mi">lock</span>oikolog.home</span></div>
                     <div class="shot">
-                        <img src="screenshots/dashboard.webp" alt="The Oikolog dashboard: a summary of the month, bills that need attention, upcoming due dates and spending by category" width="1440" height="900">
+                        <img src="screenshots/dashboard.webp" alt="The Oikolog home page: bills to pay, spending this month, income and what is left for the month" width="1440" height="900">
                     </div>
                 </div>
                 <div class="phone"><img src="screenshots/phone-dashboard.webp" alt="The dashboard on a phone" width="390" height="844"></div>
                 <div class="float-chip chip-a"><div class="ic"><span class="mi">check</span></div>
                     <div><span>Rent paid</span><small>by George, just now</small></div></div>
                 <div class="float-chip chip-b"><div class="ic"><span class="mi">savings</span></div>
-                    <div><span>+€240 to savings</span><small>left over from the cycle</small></div></div>
+                    <div><span>+240 € to savings</span><small>left over from the cycle</small></div></div>
 
                 <!-- Pieces of the interface that fly in and dock around the window. -->
                 <div class="shard s-attn" aria-hidden="true">
-                    <div class="shard-head"><span>Needs attention</span><b>2</b></div>
-                    <div class="shard-row"><span class="dot" style="background:#ef4444"></span><span>Electricity</span><em>€98,40</em></div>
-                    <div class="shard-row"><span class="dot" style="background:#84cc16"></span><span>Gym</span><em>€20,00</em></div>
+                    <div class="shard-head"><span>To pay</span><b>1 is late</b></div>
+                    <div class="shard-row"><span class="dot" style="background:var(--red)"></span><span>Electricity</span><em>94.30 €</em></div>
+                    <div class="shard-row"><span class="dot"></span><span>Internet</span><em>34.90 €</em></div>
                 </div>
                 <div class="shard s-env" aria-hidden="true">
-                    <div class="shard-head"><span>Household</span><span class="mi" style="font-size:16px;color:#f59e0b">shopping_cart</span></div>
-                    <div class="shard-big">€379,36</div>
+                    <div class="shard-head"><span>Groceries</span><span class="mi" style="font-size:20px">shopping_cart</span></div>
+                    <div class="shard-big">138.30 €</div>
                     <div class="shard-bar"><i></i></div>
-                    <small>left of €1,200 · new cycle 25/10</small>
+                    <small>left of 520 €, starts over 1 January</small>
                 </div>
                 <div class="shard s-obd" aria-hidden="true">
-                    <span class="mi" style="color:#f97316">monitor_heart</span>
+                    <span class="mi" >monitor_heart</span>
                     <div><b>P0420</b><small>Low catalyst efficiency</small></div>
                 </div>
             </div>
@@ -561,34 +517,34 @@
             <div class="tabs" id="tabs" role="tablist">
                 <button class="tab on" type="button" role="tab" data-shot="0">
                     <span class="tab-title"><span class="mi">receipt_long</span><span>Bills</span></span>
-                    <span class="tab-body"><div><p>Grouped by urgency: overdue, partly paid, due soon, paid.</p></div></span>
+                    <span class="tab-body"><div><p>What is late comes first, then what is due by the end of the month. One tap marks it paid.</p></div></span>
                     <span class="tab-progress"><i></i></span></button>
                 <button class="tab" type="button" role="tab" data-shot="1">
                     <span class="tab-title"><span class="mi">calendar_month</span><span>Calendar</span></span>
-                    <span class="tab-body"><div><p>The whole month at a glance, coloured by status.</p></div></span>
+                    <span class="tab-body"><div><p>The whole month at a glance, with the total of each day.</p></div></span>
                     <span class="tab-progress"><i></i></span></button>
                 <button class="tab" type="button" role="tab" data-shot="2">
-                    <span class="tab-title"><span class="mi">account_balance_wallet</span><span>Income &amp; accounts</span></span>
-                    <span class="tab-body"><div><p>Salary you confirm, spending envelopes per pay cycle, and savings.</p></div></span>
+                    <span class="tab-title"><span class="mi">account_balance_wallet</span><span>Wallets &amp; income</span></span>
+                    <span class="tab-body"><div><p>Your accounts and cash, a spending wallet for groceries, and the salary you confirm when it lands.</p></div></span>
                     <span class="tab-progress"><i></i></span></button>
                 <button class="tab" type="button" role="tab" data-shot="3">
                     <span class="tab-title"><span class="mi">directions_car</span><span>Vehicles</span></span>
                     <span class="tab-body"><div><p>Fuel and consumption, service history, insurance and road tax that remind you, and OBD trouble codes explained.</p></div></span>
                     <span class="tab-progress"><i></i></span></button>
                 <button class="tab" type="button" role="tab" data-shot="4">
-                    <span class="tab-title"><span class="mi">restaurant_menu</span><span>Recipes</span></span>
-                    <span class="tab-body"><div><p>From any link. The ingredients go to the shopping list and the recipe to SparkyFitness.</p></div></span>
+                    <span class="tab-title"><span class="mi">bar_chart</span><span>Reports</span></span>
+                    <span class="tab-body"><div><p>Income against spending for any period, by category, with an Excel export.</p></div></span>
                     <span class="tab-progress"><i></i></span></button>
             </div>
             <div class="tour-view">
                 <div class="browser">
                     <div class="browser-bar"><i></i><i></i><i></i><span class="url"><span class="mi">lock</span><span id="tour-url">oikolog.home/bills</span></span></div>
                     <div class="shot" id="tour-shots">
-                        <img class="on" src="screenshots/bills.webp" alt="The bills list grouped by status" width="1440" height="900" loading="lazy">
+                        <img class="on" src="screenshots/bills.webp" alt="The bills list: late ones first, then those due by the end of the month" width="1440" height="900" loading="lazy">
                         <img src="screenshots/calendar.webp" alt="The month's bill calendar" width="1440" height="900" loading="lazy">
-                        <img src="screenshots/income.webp" alt="Income, total balance and money accounts" width="1440" height="900" loading="lazy">
-                        <img src="screenshots/vehicle.webp" alt="A vehicle page with history and reminders" width="1440" height="900" loading="lazy">
-                        <img src="screenshots/recipe-import.webp" alt="A new recipe imported from a link" width="1440" height="900" loading="lazy">
+                        <img src="screenshots/income.webp" alt="Wallets with their balances, and the income of the month" width="1440" height="900" loading="lazy">
+                        <img src="screenshots/vehicle.webp" alt="A vehicle page with reminders, odometer and running costs" width="1440" height="900" loading="lazy">
+                        <img src="screenshots/reports.webp" alt="Reports with income and spending over the last twelve months" width="1440" height="900" loading="lazy">
                     </div>
                 </div>
             </div>
@@ -604,30 +560,33 @@
             <p>From the power bill to the car service: every obligation with a date, an amount and a history.</p>
         </div>
         <div class="grid">
-            <div class="card reveal" style="--d:0s"><div class="ic"><span class="mi">receipt_long</span></div>
+            <div class="card wide amber reveal"><div class="ic"><span class="mi">receipt_long</span></div>
                 <h3>Bills &amp; payments</h3>
                 <p>Monthly, every two months, quarterly, every six months or one-off, with the next due date worked out for you. Partial payments, and loans where you see how much is left to repay.</p></div>
-            <div class="card reveal" style="--d:.06s"><div class="ic"><span class="mi">savings</span></div>
-                <h3>Purchases &amp; envelopes</h3>
-                <p>Shopping, clothes, a present: each purchase with its category, from the account it was paid from. Spending envelopes per pay cycle, and whatever is left goes to savings.</p></div>
-            <div class="card reveal" style="--d:.12s"><div class="ic"><span class="mi">payments</span></div>
+            <div class="card reveal"><div class="ic"><span class="mi">shopping_bag</span></div>
+                <h3>Purchases &amp; wallets</h3>
+                <p>Every purchase with its category and the wallet that paid for it. A spending wallet starts over each pay cycle, and what is left goes to savings.</p></div>
+            <div class="card reveal"><div class="ic"><span class="mi">payments</span></div>
                 <h3>Income</h3>
                 <p>Salary and other income are marked when the money actually lands, so you see how early or late it came.</p></div>
-            <div class="card reveal" style="--d:.18s"><div class="ic"><span class="mi">mark_email_read</span></div>
+            <div class="card reveal"><div class="ic"><span class="mi">mark_email_read</span></div>
                 <h3><span>Invoices from email</span> <span class="beta">Beta</span></h3>
-                <p>Connect Gmail or Outlook and Oikolog reads providers’ invoices to suggest the amount. It never sends or deletes anything.</p></div>
-            <div class="card reveal" style="--d:0s"><div class="ic"><span class="mi">family_restroom</span></div>
+                <p>Connect Gmail, Yahoo, Outlook or Exchange and Oikolog reads providers’ invoices to suggest the amount. It never sends or deletes anything.</p></div>
+            <div class="card reveal"><div class="ic"><span class="mi">family_restroom</span></div>
                 <h3>For the whole family</h3>
-                <p>Shared bills, an invite code, and a push notification when someone pays.</p></div>
-            <div class="card reveal" style="--d:.06s"><div class="ic"><span class="mi">qr_code_scanner</span></div>
-                <h3>Shopping lists</h3>
-                <p>Type a few words or tap what you usually buy. Items sort themselves by aisle, and a barcode scan adds the photo, brand and nutrition for next time.</p></div>
-            <div class="card reveal" style="--d:.12s"><div class="ic"><span class="mi">restaurant_menu</span></div>
-                <h3>Recipes</h3>
-                <p>Import recipes from any link and send the ingredients straight to a shopping list. The same recipes show up in SparkyFitness.</p></div>
-            <div class="card reveal" style="--d:.18s"><div class="ic"><span class="mi">directions_car</span></div>
+                <p>Shared bills, an invite code, and a feed that shows who paid what.</p></div>
+            <div class="card wide dark reveal"><div class="ic"><span class="mi">directions_car</span></div>
                 <h3>Vehicles</h3>
                 <p>Mileage, fuel with consumption per 100 km, service reminders, insurance, road tax and KTEO as bills, tolls, cost per kilometre and OBD diagnostics over Bluetooth.</p></div>
+            <div class="card wide reveal"><div class="ic"><span class="mi">qr_code_scanner</span></div>
+                <h3>Shopping lists</h3>
+                <p>Type a few words or tap what you usually buy. Items sort themselves by aisle, and a barcode scan adds the brand and nutrition for next time.</p></div>
+            <div class="card reveal"><div class="ic"><span class="mi">restaurant_menu</span></div>
+                <h3>Recipes</h3>
+                <p>Import recipes from any link and send the ingredients straight to a shopping list. The same recipes show up in SparkyFitness.</p></div>
+            <div class="card reveal"><div class="ic"><span class="mi">bar_chart</span></div>
+                <h3>Reports</h3>
+                <p>Income and spending for any period, by month and by category, ready to export to Excel.</p></div>
         </div>
     </div>
 </section>
@@ -644,7 +603,7 @@
                 <ul class="checks">
                     <li><span class="mi">group_add</span><span>Invite code, owner and member roles, ownership transfer</span></li>
                     <li><span class="mi">sync_alt</span><span>Shared bills, income, bank accounts and vehicles. Whatever you don’t share stays yours alone.</span></li>
-                    <li><span class="mi">notifications_active</span><span>A phone notification when someone pays, and who paid what</span></li>
+                    <li><span class="mi">receipt_long</span><span>Every payment shows who made it, and when</span></li>
                     <li><span class="mi">history</span><span>An activity feed: who added or changed what</span></li>
                 </ul>
             </div>
@@ -689,11 +648,11 @@
         <div class="sc-row flip">
             <div class="sc-copy reveal">
                 <div class="kicker">Made for Greece</div>
-                <h2>Every well-known provider, ready on day one.</h2>
+                <h2>Every well‑known provider, ready on day one.</h2>
                 <p>More than 60 Greek and international providers are already in, across 20 categories. And you can change all of it.</p>
                 <ul class="checks">
                     <li><span class="mi">bolt</span><span>Electricity, water, gas, telecoms, banks, insurance, motorway tolls, supermarkets, transport, streaming</span></li>
-                    <li><span class="mi">category</span><span>Your own categories, with an icon and a colour</span></li>
+                    <li><span class="mi">category</span><span>Your own categories, each with its icon</span></li>
                     <li><span class="mi">add_business</span><span>Add or edit providers, and one provider can belong to several categories</span></li>
                     <li><span class="mi">translate</span><span>Greek and English, with translations you can edit in the app</span></li>
                 </ul>
@@ -718,16 +677,17 @@
     <div class="wrap mobile">
         <div class="phones reveal-scale" role="button" tabindex="0" aria-label="Swap screens">
             <div class="phone p1 front"><img src="screenshots/phone-dashboard.webp" alt="" width="390" height="844" loading="lazy"></div>
-            <div class="phone p2 back"><img src="screenshots/phone-income.webp" alt="" width="390" height="844" loading="lazy"></div>
+            <div class="phone p2 back"><img src="screenshots/phone-list.webp" alt="" width="390" height="844" loading="lazy"></div>
         </div>
         <div class="reveal" style="--d:.1s">
-            <div class="kicker">On your phone · PWA</div>
+            <div class="kicker">On your phone</div>
             <h2>Like an app, without an app store.</h2>
-            <p style="color:var(--ink-2);margin:0;font-size:1.06rem">Oikolog is a Progressive Web App (PWA): add it to your home screen straight from the browser and it opens full screen like a regular app, with notifications and a bottom navigation bar. No app store, and no updates to wait for.</p>
+            <p style="color:var(--ink-2);margin:0;font-size:1.06rem">Oikolog is a Progressive Web App (PWA): add it to your home screen straight from the browser and it opens full screen like a regular app, with a bottom navigation bar. No app store, and no updates to wait for.</p>
             <ul class="checks">
-                <li><span class="mi">check_circle</span><span>A notification when someone in the family pays</span></li>
+                <li><span class="mi">check_circle</span><span>The bills that are late counted on the menu</span></li>
                 <li><span class="mi">check_circle</span><span>Barcode scanning with the camera for the shopping list</span></li>
                 <li><span class="mi">check_circle</span><span>OBD diagnostics for your car over Bluetooth, right from the browser</span></li>
+                <li><span class="mi">check_circle</span><span>Light and dark theme, or whichever your phone is using</span></li>
             </ul>
         </div>
     </div>
@@ -735,7 +695,7 @@
 
 <section id="selfhost" style="padding-top:20px">
     <div class="wrap split">
-        <div class="panel reveal">
+        <div class="panel dark reveal">
             <div class="kicker">Self-hosted</div>
             <h2>Your data, in your own home.</h2>
             <p style="color:var(--ink-2);margin:0">Oikolog runs on your own server, NAS or VPS. Your bills and payments never pass through a third party.</p>
@@ -764,7 +724,7 @@
             <div class="kicker">Install</div>
             <h2>Up and running in minutes.</h2>
             <p>All you need is Docker. The app comes ready inside the image, and MySQL comes with the compose file.</p>
-            <p class="note">For a NAS, HTTPS and notifications, see the <a href="https://github.com/kmelitzanis/oikolog/blob/master/README.DOCKER.md" target="_blank" rel="noopener">Docker guide</a>.</p>
+            <p class="note">For a NAS and HTTPS, see the <a href="https://github.com/kmelitzanis/oikolog/blob/master/README.DOCKER.md" target="_blank" rel="noopener">Docker guide</a>.</p>
         </div>
         <div class="steps">
             <div class="step reveal"><div>
@@ -810,7 +770,7 @@ docker compose exec app php artisan make:user --admin</div>
             <p>Open source as well, and free to use.</p>
         </div>
         <div class="projects">
-            <article class="project reveal" style="--accent:#3b82f6;--accent-soft:rgba(59,130,246,.24)">
+            <article class="project reveal">
                 <div>
                     <div class="project-head">
                         <img src="projects/audiskope-icon.png" alt="" width="56" height="56" loading="lazy">
@@ -857,9 +817,10 @@ docker compose exec app php artisan make:user --admin</div>
             <a href="https://github.com/kmelitzanis/oikolog" target="_blank" rel="noopener">GitHub</a>
             <a href="https://github.com/kmelitzanis/oikolog/blob/master/README.md" target="_blank" rel="noopener">Docs</a>
             <a href="https://github.com/kmelitzanis/oikolog/issues" target="_blank" rel="noopener">Report an issue</a>
+            <a href="https://github.com/kmelitzanis/oikolog/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
             <a href="#projects">More projects</a>
             <a class="bmc" href="https://buymeacoffee.com/kostasmel" target="_blank" rel="noopener">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l-1.4 12.3A2 2 0 0 1 14.6 21H9.4a2 2 0 0 1-2-1.7L6 7Z" fill="#fff" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.2 12.5h9.6l-.7 6.6a1 1 0 0 1-1 .9H8.9a1 1 0 0 1-1-.9l-.7-6.6Z" fill="#f59e0b" opacity=".9"/><path d="M5 5.2h14V7H5z" fill="#fff" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 3h8l1 2.2H7L8 3Z" fill="#fff" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l-1.4 12.3A2 2 0 0 1 14.6 21H9.4a2 2 0 0 1-2-1.7L6 7Z" fill="#fff" stroke="#17181b" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.2 12.5h9.6l-.7 6.6a1 1 0 0 1-1 .9H8.9a1 1 0 0 1-1-.9l-.7-6.6Z" fill="#f59e0b" opacity=".9"/><path d="M5 5.2h14V7H5z" fill="#fff" stroke="#17181b" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 3h8l1 2.2H7L8 3Z" fill="#fff" stroke="#17181b" stroke-width="1.6" stroke-linejoin="round"/></svg>
                 <span>Buy me a coffee</span></a>
         </div>
     </div>
@@ -942,7 +903,7 @@ docker compose exec app php artisan make:user --admin</div>
     // ── Tour tabs, auto-advancing while visible ──
     var tabs = [].slice.call(document.querySelectorAll('#tabs .tab'));
     var shots = [].slice.call(document.querySelectorAll('#tour-shots img'));
-    var urls = ['bills', 'bills?view=calendar', 'income', 'vehicles/toyota-yaris', 'recipes/create'];
+    var urls = ['bills', 'bills', 'income', 'vehicles/yaris', 'reports'];
     var DUR = 6000, current = 0, timer = null, tourVisible = false;
     function show(i, auto) {
         current = i;
@@ -960,14 +921,6 @@ docker compose exec app php artisan make:user --admin</div>
         tourVisible = entries[0].isIntersecting;
         if (tourVisible) show(current, true); else clearTimeout(timer);
     }, { threshold: .35 }).observe(document.getElementById('tour'));
-
-    // ── Feature cards: spotlight follows the pointer ──
-    document.querySelectorAll('.card').forEach(function (c) {
-        c.addEventListener('pointermove', function (e) {
-            var r = c.getBoundingClientRect();
-            c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
-        });
-    });
 
     // ── Copy buttons copy the commands, not the comments ──
     document.querySelectorAll('.copy').forEach(function (b) {
@@ -1014,9 +967,9 @@ docker compose exec app php artisan make:user --admin</div>
                 <canvas></canvas>
                 <div class="intro-ring"></div>
                 <svg class="intro-mark" viewBox="0 0 16 24">
-                    <rect x="2" y="4" width="7" height="2.6" rx="1.3" fill="#e2e8f0"/>
-                    <rect x="2" y="8.6" width="12" height="2.6" rx="1.3" fill="#e2e8f0"/>
-                    <rect x="2" y="13.2" width="9" height="2.6" rx="1.3" fill="#e2e8f0"/>
+                    <rect x="2" y="4" width="7" height="2.6" rx="1.3" fill="#f4f4f3"/>
+                    <rect x="2" y="8.6" width="12" height="2.6" rx="1.3" fill="#f4f4f3"/>
+                    <rect x="2" y="13.2" width="9" height="2.6" rx="1.3" fill="#f4f4f3"/>
                     <rect x="2" y="17.8" width="12" height="2.6" rx="1.3" fill="#f59e0b"/>
                 </svg>
                 <div class="intro-flash"></div>
@@ -1079,7 +1032,7 @@ docker compose exec app php artisan make:user --admin</div>
                     ux: dx / d + (Math.random() - .5) * .3, uy: dy / d + (Math.random() - .5) * .3,
                     sp: .4 + Math.random() * 1.1, ph: Math.random() * 6.3,
                     w: 2 + Math.random() * 5, h: 1.6 + Math.random() * .8,
-                    c: amber ? `rgba(240,${120 + (Math.random() * 30 | 0)},10,${.55 + Math.random() * .25})` : `rgba(${210 + (Math.random() * 40 | 0)},${220 + (Math.random() * 30 | 0)},240,${.55 + Math.random() * .4})`,
+                    c: amber ? `rgba(240,${120 + (Math.random() * 30 | 0)},10,${.55 + Math.random() * .25})` : `rgba(${225 + (Math.random() * 30 | 0)},${224 + (Math.random() * 28 | 0)},220,${.55 + Math.random() * .4})`,
                 });
             }
 
@@ -1114,7 +1067,7 @@ docker compose exec app php artisan make:user --admin</div>
                 .add('.intro-ring', { scale: [0, 16], opacity: [1, 0], duration: 1200, ease: 'outExpo' }, 1260)
                 .add(S, { burst: [0, 1], duration: 1100, ease: 'outExpo' }, 1260)
                 .add(S, { gather: [0, 1], duration: 1350, ease: 'inOutQuart' }, 1800)
-                .add('.intro-tag', { opacity: [0, 1], y: [16, 0], letterSpacing: W < 700 ? ['.3em', '.14em'] : ['.7em', '.25em'], duration: 800, ease: 'outExpo' }, 2750)
+                .add('.intro-tag', { opacity: [0, 1], y: [16, 0], duration: 800, ease: 'outExpo' }, 2750)
                 .add(S, { shimmer: [0, 1], duration: 800, ease: 'linear' }, 3050)
                 .add('.intro-tag', { opacity: [1, 0], duration: 260, ease: 'inQuad' }, 3600)
                 .add('.intro-skip', { opacity: [1, 0], duration: 260 }, 3600)
@@ -1131,7 +1084,7 @@ docker compose exec app php artisan make:user --admin</div>
                 const t = now / 1000;
                 // Fading the previous frame instead of clearing it leaves light trails.
                 ctx.globalCompositeOperation = 'source-over';
-                ctx.fillStyle = `rgba(5,7,15,${S.warp > 0 ? .22 : .3})`;
+                ctx.fillStyle = `rgba(12,13,15,${S.warp > 0 ? .22 : .3})`;
                 ctx.fillRect(0, 0, W, H);
 
                 if (S.burst > 0) {
@@ -1179,7 +1132,7 @@ docker compose exec app php artisan make:user --admin</div>
         // Each piece gets its own paused anime.js animation and a slice of
         // the scroll range ([start, end] in 0–1). The scroll position, eased
         // towards every frame so motion glides rather than steps, is mapped
-        // into each slice and the animation is seeked there — before its
+        // into each slice and the animation is seeked there: before its
         // slice a piece sits at its "from" state, after it at its "to".
         let tracks = [], target = 0, current = -1, raf = 0;
         const pin = $('#hero-pin');

@@ -1,399 +1,202 @@
 @extends('layouts.app')
 @section('title', __('messages.settings'))
+
+{{-- Every field saves itself as it changes; only the password, the 2FA page and
+     the mailbox have a button, because they need more than one field. --}}
 @section('content')
     @php
-        // One shared recipe for the inputs on this page — they were repeated
-        // verbatim six times before.
-        $input = 'w-full bg-gray-50 dark:bg-slate-700 dark:text-white border border-gray-200 dark:border-slate-600 rounded-xl px-4 py-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-500/30 transition';
-        $label = 'block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1.5';
-        $cardTitle = 'text-[0.7rem] font-bold uppercase tracking-[0.09em] text-gray-400 dark:text-slate-500 mb-4';
+        $mailError = $errors->hasAny(['username', 'host', 'provider', 'mailbox']) || (old('username') !== null && $errors->has('password'));
+        $passwordError = ! $mailError && $errors->hasAny(['password', 'current_password']);
+        $note = 'text-[0.8125rem] text-gray-500 dark:text-slate-400';
+        $go = 'flex items-center gap-3 min-h-[58px] px-[18px] py-2 text-[0.9375rem] font-medium text-gray-900 dark:text-white';
+        $currencies = ['EUR' => 'Ευρώ (€)', 'USD' => 'US Dollar ($)', 'GBP' => 'British Pound (£)', 'CHF' => 'Swiss Franc (Fr)', 'CAD' => 'Canadian Dollar (CA$)', 'AUD' => 'Australian Dollar (A$)'];
+        if (app()->getLocale() !== 'el') $currencies['EUR'] = 'Euro (€)';
+        $locale = app()->getLocale();
+        $mailProviders = \App\Models\Mailbox::PROVIDERS;
+        $microsoftReady = app(\App\Services\MicrosoftMailAuth::class)->isConfigured();
     @endphp
 
-    <div class="max-w-5xl">
-        <div class="flex items-center justify-between mb-6">
-            <h1 class="text-2xl font-extrabold text-gray-900 dark:text-white">{{ __('messages.settings') }}</h1>
-        </div>
+    <div class="max-w-[1040px] mx-auto">
+        <x-page-header :title="__('messages.settings')" />
 
-        {{-- Two columns from lg up, a single stack below. The form *is* the grid so
-             one Save button still submits every field. --}}
-        <form method="POST" action="{{ route('settings.update') }}" enctype="multipart/form-data"
-              class="grid grid-cols-1 lg:grid-cols-2 gap-[18px] items-start">
-            @csrf
+        <div class="grid lg:grid-cols-2 gap-5 items-start">
+            <div class="min-w-0 space-y-5">
+                <form method="POST" action="{{ route('settings.update') }}" enctype="multipart/form-data" data-inplace="quiet" class="space-y-5" x-data
+                      @change="$event.target.matches('[data-reload]') || $el.requestSubmit()">
+                    @csrf
+                    <label class="flex items-center gap-3 rounded-[28px] bg-amber-500 text-slate-900 p-4 cursor-pointer focus-within:ring-2 focus-within:ring-slate-900" x-data="{ preview: @js($avatar) }">
+                        <span class="w-14 h-14 rounded-full bg-white overflow-hidden shrink-0 flex items-center justify-center text-xl font-medium">
+                            <img x-show="preview" x-cloak :src="preview" alt="" class="w-full h-full object-cover"><span x-show="! preview">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span></span>
+                        <span class="flex-1 min-w-0"><span class="block text-[1.0625rem] font-medium truncate">{{ $user->name }}</span><span class="block text-sm">{{ __('messages.change_picture') }}</span></span>
+                        <span class="material-icons-round" aria-hidden="true">photo_camera</span>
+                        <input type="file" name="avatar" accept="image/*" class="sr-only" @change="if ($event.target.files[0]) preview = URL.createObjectURL($event.target.files[0])">
+                    </label>
 
-            {{-- ── Left column: who you are ──────────────────────────────── --}}
-            <div class="space-y-[18px]">
-                <x-card flush class="p-6">
-                    <div class="{{ $cardTitle }}">{{ __('messages.profile') }}</div>
+                    <x-rows :title="__('messages.profile')">
+                        <x-row :label="__('messages.name')"><x-pick as="input" name="name" required maxlength="100" autocomplete="name" value="{{ $user->name }}" /></x-row>
+                        <x-row :label="__('messages.email')"><x-pick as="input" type="email" name="email" required maxlength="190" autocomplete="email" value="{{ $user->email }}" /></x-row>
+                        {{-- Greek copy inflects the article before a name. --}}
+                        <x-row :label="__('messages.gender')" :hint="__('messages.gender_hint')"><x-pick name="gender">
+                            @unless($user->gender)<option value="">{{ __('messages.optional') }}</option>@endunless
+                            @foreach(['male', 'female'] as $g)<option value="{{ $g }}" @selected($user->gender === $g)>{{ __('messages.gender_' . $g) }}</option>@endforeach
+                        </x-pick></x-row>
+                    </x-rows>
 
-                    {{-- Avatar --}}
-                    <div>
-                        <label class="{{ $label }}">{{ __('messages.avatar') }}</label>
-                        <div id="avatar-drop-area"
-                             class="w-full flex flex-col items-center justify-center border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-xl p-4 bg-gray-50 dark:bg-slate-700 cursor-pointer transition hover:border-amber-400 mb-2">
-                            <span id="avatar-drop-text"
-                                  class="text-gray-400 dark:text-slate-500 text-sm mb-2">{{ __('messages.drag_and_drop_avatar') }}</span>
-                            <input id="avatar-input" type="file" name="avatar" accept="image/*" class="hidden">
-                            <img id="avatar-preview" src="{{ $avatar ?? '' }}" alt="Avatar preview"
-                                 class="{{ $avatar ? '' : 'hidden' }} w-14 h-14 object-cover rounded-2xl border border-gray-100 dark:border-slate-600 bg-white dark:bg-slate-700 p-1 mt-2">
+                    <x-rows :title="__('messages.preferences')">
+                        <div class="px-[18px] py-2 min-h-[58px] flex items-center flex-wrap gap-x-3 gap-y-1" x-data="{ theme: (() => { try { return localStorage.getItem('theme') || 'auto' } catch (e) { return 'auto' } })(), pick(t) { this.theme = t; window.setTheme(t); } }">
+                            <span class="text-[0.9375rem] text-gray-500 dark:text-slate-400">{{ __('messages.theme') }}</span>
+                            <span class="ml-auto -mr-2 flex p-0.5 rounded-full bg-gray-100 dark:bg-slate-700" role="group" aria-label="{{ __('messages.theme') }}">
+                                @foreach(['light' => 'light', 'dark' => 'dark', 'auto' => 'theme_auto'] as $t => $key)<button type="button" @click="pick('{{ $t }}')" :aria-pressed="theme === '{{ $t }}'" class="min-h-11 px-3 rounded-full text-sm font-medium" :class="theme === '{{ $t }}' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-gray-900 dark:text-white'">{{ __('messages.' . $key) }}</button>@endforeach
+                            </span>
                         </div>
-                        <div class="text-xs text-gray-400 dark:text-slate-500">{{ __('messages.avatar_hint') }}</div>
-                    </div>
-
-                    {{-- Name --}}
-                    <div class="mt-5">
-                        <label class="{{ $label }}">{{ __('messages.name') }}</label>
-                        <input type="text" name="name" value="{{ old('name', $user->name) }}" required
-                               class="{{ $input }}">
-                    </div>
-
-                    {{-- Email --}}
-                    <div class="mt-5">
-                        <label class="{{ $label }}">{{ __('messages.email') }}</label>
-                        <input type="email" name="email" value="{{ old('email', $user->email) }}" required
-                               class="{{ $input }}">
-                    </div>
-
-                    {{-- Gender — Greek copy inflects the article before a name --}}
-                    <div class="mt-5">
-                        <label class="{{ $label }}">{{ __('messages.gender') }}</label>
-                        <div class="flex gap-2">
-                            @php $currentGender = old('gender', $user->gender); @endphp
-                            @foreach(['male' => ['man', __('messages.gender_male')], 'female' => ['woman', __('messages.gender_female')]] as $g => [$gicon, $glabel])
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="radio" name="gender" value="{{ $g }}" class="peer sr-only"
-                                           {{ $currentGender === $g ? 'checked' : '' }}>
-                                    <span class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border
-                                                 border-gray-200 dark:border-slate-600 text-gray-600 dark:text-slate-400
-                                                 peer-checked:border-amber-500 peer-checked:bg-amber-50 dark:peer-checked:bg-amber-500/15
-                                                 peer-checked:text-amber-700 dark:peer-checked:text-amber-300 transition">
-                                        <span class="material-icons-round text-base">{{ $gicon }}</span> {{ $glabel }}
-                                    </span>
-                                </label>
-                            @endforeach
-                        </div>
-                        <div class="text-xs text-gray-400 dark:text-slate-500 mt-1.5">{{ __('messages.gender_hint') }}</div>
-                    </div>
-                </x-card>
-
-                {{-- Password --}}
-                <x-card flush class="p-6">
-                    <div class="{{ $cardTitle }}">{{ __('messages.security') }}</div>
-
-                    <div>
-                        <label for="current_password" class="{{ $label }}">{{ __('messages.current_password') }}</label>
-                        <input type="password" id="current_password" name="current_password" autocomplete="current-password"
-                               class="{{ $input }}">
-                        <div class="text-xs text-gray-400 dark:text-slate-500 mt-1.5">{{ __('messages.current_password_hint') }}</div>
-                    </div>
-                    <div class="mt-5">
-                        <label class="{{ $label }}">
-                            {{ __('messages.new_password') }}
-                            <span class="text-gray-400 dark:text-slate-500 font-normal">({{ __('messages.leave_blank') }})</span>
-                        </label>
-                        <input type="password" name="password" autocomplete="new-password" class="{{ $input }}">
-                    </div>
-                    <div class="mt-5">
-                        <label class="{{ $label }}">{{ __('messages.confirm_password') }}</label>
-                        <input type="password" name="password_confirmation" autocomplete="new-password"
-                               class="{{ $input }}">
-                    </div>
-                </x-card>
-            </div>
-
-            {{-- ── Right column: how the app behaves ─────────────────────── --}}
-            <div class="space-y-[18px]">
-                <x-card flush class="p-6">
-                    <div class="{{ $cardTitle }}">{{ __('messages.preferences') }}</div>
-
-                    {{-- Currency --}}
-                    <div>
-                        <label class="{{ $label }}">{{ __('messages.currency') }}</label>
-                        <select name="currency_code" class="{{ $input }}">
-                            @foreach(['EUR'=>'€ EUR — Euro','USD'=>'$ USD — US Dollar','GBP'=>'£ GBP — British Pound','CHF'=>'Fr CHF — Swiss Franc','CAD'=>'CA$ CAD — Canadian Dollar','AUD'=>'A$ AUD — Australian Dollar'] as $code=>$labelText)
-                                <option value="{{ $code }}" {{ old('currency_code',$user->currency_code)===$code?'selected':'' }}>{{ $labelText }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    {{-- Default account — what the pay modal opens on --}}
-                    <div class="mt-5">
-                        <label class="{{ $label }}">{{ __('messages.default_account') }}</label>
-                        <select name="default_account_id" class="{{ $input }}">
+                        <x-row :label="__('messages.language')"><x-pick data-reload x-on:change="location.assign($event.target.selectedOptions[0].dataset.url)">
+                            @foreach($availableLocales ?? ['en'] as $loc)<option value="{{ $loc }}" data-url="{{ route('locale.set', $loc) }}" @selected($locale === $loc)>{{ ['en' => 'English', 'el' => 'Ελληνικά'][$loc] ?? strtoupper($loc) }}</option>@endforeach
+                        </x-pick></x-row>
+                        <x-row :label="__('messages.currency')"><x-pick name="currency_code">
+                            @foreach($currencies as $code => $name)<option value="{{ $code }}" @selected($user->currency_code === $code)>{{ $name }}</option>@endforeach
+                        </x-pick></x-row>
+                        <x-row :label="__('messages.default_account_short')" :hint="__('messages.default_account_hint')"><x-pick name="default_account_id" aria-label="{{ __('messages.default_account') }}">
                             <option value="">{{ __('messages.no_default_account') }}</option>
-                            @foreach($accounts as $acc)
-                                <option value="{{ $acc->id }}"
-                                    @selected(old('default_account_id', $user->default_account_id) === $acc->id)>{{ $acc->name }}</option>
-                            @endforeach
-                        </select>
-                        <div class="text-xs text-gray-400 dark:text-slate-500 mt-1.5">{{ __('messages.default_account_hint') }}</div>
-                    </div>
+                            @foreach($accounts as $acc)<option value="{{ $acc->id }}" @selected($user->default_account_id === $acc->id)>{{ $acc->name }}</option>@endforeach
+                        </x-pick></x-row>
+                    </x-rows>
+                </form>
 
-                    {{-- Language --}}
-                    <div class="mt-5">
-                        <label class="{{ $label }}">{{ __('messages.language') }}</label>
-                        <select name="locale" class="{{ $input }}">
-                            @php
-                                $labels  = ['en' => 'English', 'el' => 'Ελληνικά'];
-                                $current = old('locale', $user->locale ?? app()->getLocale() ?? 'en');
-                            @endphp
-                            @foreach($availableLocales ?? ['en'] as $loc)
-                                <option value="{{ $loc }}" {{ $current === $loc ? 'selected' : '' }}>{{ $labels[$loc] ?? strtoupper($loc) }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+            </div>
 
-                    {{-- Theme --}}
-                    <div class="mt-5" x-data="{ isDark: document.documentElement.classList.contains('dark') }">
-                        <label class="{{ $label }}">{{ __('messages.theme') }}</label>
-                        <div class="flex gap-2">
-                            @foreach(['light' => ['light_mode', __('messages.light')], 'dark' => ['dark_mode', __('messages.dark')]] as $t => [$icon, $tlabel])
-                                <button type="button"
-                                        @click="isDark = '{{ $t }}' === 'dark'; document.documentElement.classList.toggle('dark', isDark); localStorage.setItem('theme', isDark ? 'dark' : 'light')"
-                                        :class="(isDark === ('{{ $t }}' === 'dark')) ? 'border-amber-500 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'border-gray-200 dark:border-slate-600 text-gray-600 dark:text-slate-400'"
-                                        class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition">
-                                    <span class="material-icons-round text-base">{{ $icon }}</span> {{ $tlabel }}
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
-                </x-card>
-
-                {{-- Push notifications. Permission can only be requested from a
-                     user gesture, so this is a live toggle rather than a field
-                     the Save button submits. --}}
-                <x-card flush class="p-6" x-data="pushToggle()" x-init="init()">
-                    <div class="{{ $cardTitle }}">{{ __('messages.notifications') }}</div>
-
-                    <div class="flex items-start justify-between gap-4">
-                        <div class="min-w-0">
-                            <p class="text-sm font-semibold text-gray-800 dark:text-white">{{ __('messages.push_notifications') }}</p>
-                            <p class="text-xs text-gray-400 dark:text-slate-400 mt-0.5">{{ __('messages.push_notifications_hint') }}</p>
-                            <p x-show="blocked" x-cloak class="text-xs text-red-500 mt-1.5">{{ __('messages.push_blocked') }}</p>
-                            <p x-show="state === 'unavailable'" x-cloak class="text-xs text-gray-400 dark:text-slate-500 mt-1.5">
-                                {{ __('messages.push_unavailable') }}
-                            </p>
-                            {{-- The commonest reason this toggle does nothing is
-                                 plain http, which no browser allows push on. --}}
-                            <p x-show="state === 'insecure'" x-cloak class="text-xs text-amber-600 dark:text-amber-400 mt-1.5">
-                                {{ __('messages.push_needs_https') }}
-                            </p>
-                        </div>
-                        <button type="button" @click="toggle()"
-                                :disabled="busy || blocked || state === 'unavailable' || state === 'insecure' || state === 'unknown'"
-                                :aria-pressed="enabled ? 'true' : 'false'"
-                                class="relative shrink-0 w-11 h-6 rounded-full transition disabled:opacity-40 disabled:cursor-not-allowed"
-                                :class="enabled ? 'bg-emerald-500' : 'bg-gray-200 dark:bg-slate-600'">
-                            <span class="absolute top-[2px] left-[2px] w-5 h-5 bg-white rounded-full transition-transform"
-                                  :class="enabled ? 'translate-x-5' : ''"></span>
-                        </button>
-                    </div>
-                </x-card>
-
-                {{-- SparkyFitness reads recipes through the Mealie-compatible
-                     API. The key is shown once, right after it is made. --}}
-                <x-card flush class="p-6">
-                    <div class="{{ $cardTitle }}">SparkyFitness</div>
-                    <p class="text-xs text-gray-400 dark:text-slate-400 -mt-2 mb-4">{{ __('messages.sparky_hint') }}</p>
-
-                    <dl class="space-y-3 text-sm">
-                        <div>
-                            <dt class="text-xs font-medium text-gray-500 dark:text-slate-400">{{ __('messages.sparky_provider_type') }}</dt>
-                            <dd class="font-semibold text-gray-900 dark:text-white">Mealie</dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs font-medium text-gray-500 dark:text-slate-400">{{ __('messages.sparky_base_url') }}</dt>
-                            <dd class="font-mono text-[0.8rem] text-gray-900 dark:text-white break-all select-all">{{ url('/') }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs font-medium text-gray-500 dark:text-slate-400">{{ __('messages.sparky_api_key') }}</dt>
-                            @if(session('sparky_token'))
-                                <dd class="mt-1 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-900/20 p-3">
-                                    <code class="block font-mono text-[0.8rem] text-gray-900 dark:text-white break-all select-all">{{ session('sparky_token') }}</code>
-                                    <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1.5">{{ __('messages.sparky_token_once') }}</p>
-                                </dd>
-                            @elseif($sparkyToken)
-                                <dd class="text-gray-700 dark:text-slate-300">
-                                    {{ __('messages.sparky_token_exists', ['date' => $sparkyToken->created_at->translatedFormat('j M Y')]) }}
-                                    @if($sparkyToken->last_used_at)
-                                        · {{ __('messages.sparky_token_last_used', ['when' => $sparkyToken->last_used_at->diffForHumans()]) }}
-                                    @endif
-                                </dd>
-                            @else
-                                <dd class="text-gray-400 dark:text-slate-500">{{ __('messages.sparky_token_none') }}</dd>
-                            @endif
-                        </div>
-                    </dl>
-
-                    {{-- form= attribute: this card sits inside the settings form. --}}
-                    <div class="grid {{ $sparkyToken ? 'grid-cols-2' : 'grid-cols-1' }} gap-2 mt-4">
-                        <x-btn form="sparky-create-form" type="submit" variant="outline" icon="key">
-                            {{ $sparkyToken ? __('messages.sparky_token_renew') : __('messages.sparky_token_create') }}
-                        </x-btn>
-                        @if($sparkyToken)
-                            <x-btn form="sparky-revoke-form" type="submit" variant="ghost" icon="link_off">
-                                {{ __('messages.sparky_token_revoke') }}
-                            </x-btn>
-                        @endif
-                    </div>
-                </x-card>
-
-                {{-- Invoice mail. A separate form: it carries a password and
-                     must not ride along with the profile save.
-
-                     The conditional wraps the whole card rather than sitting
-                     inside its slot: a Blade @if that straddles a component's
-                     slot boundary compiles to an unbalanced endif. --}}
-                @if($mailboxReady ?? true)
-                <x-card flush class="p-6">
-                    <div class="{{ $cardTitle }}">{{ __('messages.invoice_mail') }}</div>
-                    <p class="text-xs text-gray-400 dark:text-slate-400 -mt-2 mb-4">{{ __('messages.mailbox_hint') }}</p>
-
-                    @error('mailbox')
-                        <p class="mb-3 text-xs text-red-500">{{ $message }}</p>
-                    @enderror
-
-                    {{-- Two ways in, one per provider. Microsoft only takes OAuth;
-                         Gmail takes an app password, which (unlike Google OAuth for
-                         an unverified app) never expires. Host, port and folder
-                         are filled in server-side, so the user types only what
-                         they actually know. --}}
-                    @php($microsoftReady = app(\App\Services\MicrosoftMailAuth::class)->isConfigured())
-
-                    @if($mailbox?->exists)
-                        <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-900/20 p-3 flex items-center gap-3">
-                            @if($mailbox->usesMicrosoft())
-                                <svg width="20" height="20" viewBox="0 0 21 21" aria-hidden="true" class="shrink-0">
-                                    <rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
-                                    <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
-                                </svg>
-                            @else
-                                <span class="material-icons-round text-red-500 shrink-0">mail</span>
-                            @endif
-                            <div class="min-w-0 flex-1">
-                                <div class="text-sm font-semibold text-gray-900 dark:text-white truncate">
-                                    {{ __('messages.mailbox_connected_as', ['email' => $mailbox->username]) }}
-                                </div>
-                                <div class="text-xs text-gray-500 dark:text-slate-400">
-                                    @if($mailbox->last_scanned_at)
-                                        {{ __('messages.last_scanned', ['when' => $mailbox->last_scanned_at->diffForHumans()]) }}
-                                    @else
-                                        {{ $mailbox->usesMicrosoft() ? 'Microsoft' : 'Gmail' }}
-                                    @endif
-                                </div>
-                            </div>
-                            {{-- form= attribute, not a nested <form>: this card sits
-                                 inside the settings form, and browsers drop a nested
-                                 form tag, so the button used to submit the profile. --}}
-                            <x-btn form="mailbox-disconnect-form" variant="ghost" size="sm" type="submit" icon="link_off">
-                                {{ __('messages.mailbox_disconnect') }}
-                            </x-btn>
-                        </div>
-
-                        @if($mailbox->last_error)
-                            <p class="text-xs text-red-500 mt-2">{{ $mailbox->last_error }}</p>
-                        @endif
-
-                        <div class="grid grid-cols-2 gap-2 mt-3">
-                            <x-btn form="mailbox-test-form" type="submit" variant="outline" icon="wifi_tethering">
-                                {{ __('messages.test_connection') }}
-                            </x-btn>
-                            <x-btn form="mailbox-scan-form" type="submit" variant="outline" icon="sync">
-                                {{ __('messages.scan_now') }}
-                            </x-btn>
-                        </div>
-                    @else
-                        <div x-data="{ gmail: {{ $errors->has('username') || $errors->has('password') ? 'true' : 'false' }} }" class="space-y-2">
-                            @if($microsoftReady)
-                                <a href="{{ route('mailbox.microsoft.connect') }}"
-                                   class="w-full h-11 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2.5 text-sm font-semibold text-gray-700 dark:text-slate-200 transition">
-                                    <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true">
-                                        <rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
-                                        <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
-                                    </svg>
-                                    {{ __('messages.mailbox_microsoft_connect') }}
-                                </a>
-                            @endif
-
-                            <button type="button" @click="gmail = !gmail"
-                                    class="w-full h-11 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2.5 text-sm font-semibold text-gray-700 dark:text-slate-200 transition">
-                                <span class="material-icons-round text-red-500 text-lg">mail</span>
-                                {{ __('messages.mailbox_gmail_connect') }}
-                            </button>
-
-                            <div x-show="gmail" x-cloak class="rounded-xl border border-gray-100 dark:border-slate-700 p-3 space-y-3">
-                                <div>
-                                    <label class="{{ $label }}">{{ __('messages.email') }}</label>
-                                    <input form="mailbox-form" type="email" name="username" autocomplete="off"
-                                           placeholder="you@gmail.com" value="{{ old('username') }}" class="{{ $input }}">
-                                    @error('username') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('messages.app_password') }}</label>
-                                    {{-- Never rendered back to the browser. --}}
-                                    <input form="mailbox-form" type="password" name="password" autocomplete="new-password" class="{{ $input }}">
-                                    @error('password') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
-                                    <p class="text-xs text-gray-400 dark:text-slate-500 mt-1.5">{{ __('messages.mailbox_gmail_app_password_hint') }}</p>
-                                </div>
-                                <x-btn form="mailbox-form" type="submit" icon="link" class="w-full">
-                                    {{ __('messages.mailbox_gmail_save') }}
-                                </x-btn>
-                            </div>
-                        </div>
+            <div class="min-w-0 space-y-5">
+                <x-rows :title="__('messages.home_group')">
+                    <a href="{{ route('family.index') }}" class="{{ $go }}"><span class="flex-1">{{ __('messages.family') }}</span><span class="font-normal text-gray-500 dark:text-slate-400 truncate max-w-[55%]">{{ $user->family?->name }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500" aria-hidden="true">chevron_right</span></a>
+                    @if($user->isAdmin())
+                        @foreach(['admin.categories.index' => 'categories', 'admin.providers.index' => 'providers', 'admin.users.index' => 'users'] as $route => $key)
+                            <a href="{{ route($route) }}" class="{{ $go }}"><span class="flex-1">{{ __('messages.' . $key) }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500" aria-hidden="true">chevron_right</span></a>
+                        @endforeach
+                        <a href="{{ route('translations.index') }}" class="{{ $go }}"><span class="flex-1">{{ __('messages.translations') }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500" aria-hidden="true">chevron_right</span></a>
                     @endif
-                </x-card>
-                @else
-                {{-- The table is missing, so the form has nowhere to save to.
-                     Say why rather than showing dead fields. --}}
-                <x-card flush class="p-6">
-                    <div class="{{ $cardTitle }}">{{ __('messages.invoice_mail') }}</div>
-                    <p class="text-xs text-amber-600 dark:text-amber-400">{{ __('messages.mailbox_needs_migration') }}</p>
-                </x-card>
-                @endif
+                </x-rows>
 
-                {{-- 2FA — a link out, not a field, but it belongs beside the
-                     password box rather than in a stray card below the form. --}}
-                <x-card flush class="p-6">
-                    <div class="flex items-center justify-between gap-4">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-10 h-10 rounded-xl {{ $user->two_factor_enabled ? 'bg-green-50 dark:bg-green-900/30' : 'bg-amber-50 dark:bg-amber-900/30' }} flex items-center justify-center shrink-0">
-                                <span class="material-icons-round {{ $user->two_factor_enabled ? 'text-green-600 dark:text-green-400' : 'text-amber-500' }}">
-                                    {{ $user->two_factor_enabled ? 'verified_user' : 'shield' }}
-                                </span>
+                <x-rows :title="__('messages.security')">
+                    <button type="button" x-data @click="$dispatch('open-sheet', 'password')" class="{{ $go }} w-full text-left"><span class="flex-1">{{ __('messages.change_password') }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500" aria-hidden="true">chevron_right</span></button>
+                    <a href="{{ route('2fa.setup') }}" class="{{ $go }}"><span class="flex-1">{{ __('messages.two_factor_short') }}</span><span class="font-normal {{ $user->two_factor_enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-500 dark:text-slate-400' }}">{{ $user->two_factor_enabled ? __('messages.is_on') : __('messages.is_off') }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500" aria-hidden="true">chevron_right</span></a>
+                </x-rows>
+
+                {{-- Invoice mail: its own forms, it carries a password. --}}
+                <x-rows :title="__('messages.invoice_mail')">
+                    <div class="px-[18px] py-3.5 space-y-3">
+                        <p class="{{ $note }}">{{ __('messages.mailbox_hint') }}</p>
+                        @error('mailbox')<p class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror
+                        @if(! ($mailboxReady ?? true))
+                            {{-- The table is missing, so the form has nowhere to save
+                                 to. Say why rather than showing dead fields. --}}
+                            <p class="text-[0.9375rem] text-gray-900 dark:text-white">{{ __('messages.mailbox_needs_migration') }}</p>
+                        @elseif($mailbox?->exists)
+                            <div class="flex items-center gap-3">
+                                <span class="shrink-0 w-[42px] h-[42px] rounded-full bg-gray-100 dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 flex items-center justify-center" aria-hidden="true"><span class="material-icons-round text-[20px]">mark_email_read</span></span>
+                                <div class="min-w-0 flex-1"><div class="text-[0.9375rem] font-medium text-gray-900 dark:text-white truncate">{{ $mailbox->username }}</div><div class="{{ $note }}">{{ $mailbox->last_scanned_at ? __('messages.last_scanned', ['when' => $mailbox->last_scanned_at->diffForHumans()]) : $mailbox->providerName() }}</div></div>
                             </div>
-                            <div class="min-w-0">
-                                <p class="text-sm font-semibold text-gray-800 dark:text-white">{{ __('messages.two_factor_auth') }}</p>
-                                <p class="text-xs text-gray-400 dark:text-slate-400">
-                                    {{ $user->two_factor_enabled ? __('messages.two_factor_on') : __('messages.two_factor_off') }}
-                                </p>
+                            @if($mailbox->last_error)<p class="text-sm text-red-700 dark:text-red-300">{{ $mailbox->last_error }}</p>@endif
+                            <div class="flex flex-wrap gap-2">
+                                <x-btn form="mailbox-scan-form">{{ __('messages.scan_now') }}</x-btn>
+                                <x-btn form="mailbox-test-form" variant="ghost">{{ __('messages.test_connection') }}</x-btn>
+                                <x-btn form="mailbox-disconnect-form" variant="danger">{{ __('messages.mailbox_disconnect') }}</x-btn>
+                            </div>
+                        @else
+                            {{-- Microsoft only takes its own sign-in; the others take
+                                 a password. Port and folder are filled in server-side. --}}
+                            <div class="-mx-[18px] -mb-3.5 border-t border-gray-100 dark:border-slate-700 divide-y divide-gray-100 dark:divide-slate-700" x-data>
+                                @foreach($mailProviders as $key => $provider)
+                                    @if($key === 'microsoft' && $microsoftReady)
+                                        <a href="{{ route('mailbox.microsoft.connect') }}" class="{{ $go }}"><span class="flex-1 min-w-0">{{ $provider }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500" aria-hidden="true">chevron_right</span></a>
+                                    @else
+                                        <button type="button" @click="$dispatch('open-sheet', 'mail-{{ $key }}')" class="{{ $go }} w-full text-left"><span class="flex-1 min-w-0">{{ $provider }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500" aria-hidden="true">chevron_right</span></button>
+                                    @endif
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </x-rows>
+
+                {{-- SparkyFitness reads recipes through the Mealie-compatible API.
+                     The key is shown once, right after it is made. --}}
+                <x-rows title="SparkyFitness">
+                    <details class="group" @if(session('sparky_token')) open @endif>
+                        <summary class="{{ $go }} list-none [&::-webkit-details-marker]:hidden cursor-pointer"><span class="flex-1">{{ __('messages.sparky_connect') }}</span><span class="font-normal {{ $sparkyToken ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-500 dark:text-slate-400' }}">{{ $sparkyToken ? __('messages.is_on') : __('messages.is_off') }}</span><span class="material-icons-round text-gray-400 dark:text-slate-500 transition group-open:rotate-180" aria-hidden="true">expand_more</span></summary>
+                        <div class="px-[18px] pb-4 space-y-3 text-[0.9375rem]">
+                            <p class="{{ $note }}">{{ __('messages.sparky_hint') }}</p>
+                            <dl class="space-y-2">
+                                <div class="flex justify-between gap-4"><dt class="text-gray-500 dark:text-slate-400">{{ __('messages.sparky_provider_type') }}</dt><dd class="font-medium text-gray-900 dark:text-white">Mealie</dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-gray-500 dark:text-slate-400 shrink-0">{{ __('messages.sparky_base_url') }}</dt><dd class="font-medium text-gray-900 dark:text-white break-all select-all text-right">{{ url('/') }}</dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-gray-500 dark:text-slate-400 shrink-0">{{ __('messages.sparky_api_key') }}</dt><dd class="text-right text-gray-900 dark:text-white">
+                                    @if($sparkyToken){{ __('messages.sparky_token_exists', ['date' => $sparkyToken->created_at->translatedFormat('j M Y')]) }}@if($sparkyToken->last_used_at) · {{ __('messages.sparky_token_last_used', ['when' => $sparkyToken->last_used_at->diffForHumans()]) }}@endif @else{{ __('messages.sparky_token_none') }}@endif</dd></div>
+                            </dl>
+                            @if(session('sparky_token'))
+                                <div class="rounded-[20px] bg-amber-500 text-slate-900 p-4"><code class="block font-mono text-sm break-all select-all">{{ session('sparky_token') }}</code><p class="text-sm mt-1.5">{{ __('messages.sparky_token_once') }}</p></div>
+                            @endif
+                            <div class="flex flex-wrap gap-2">
+                                <form method="POST" action="{{ route('settings.sparky.store') }}" @if($sparkyToken) data-confirm="{{ __('messages.sparky_token_renew_confirm') }}" data-confirm-ok="{{ __('messages.sparky_token_renew') }}" @endif>@csrf<x-btn variant="ghost">{{ $sparkyToken ? __('messages.sparky_token_renew') : __('messages.sparky_token_create') }}</x-btn></form>
+                                @if($sparkyToken)<form method="POST" action="{{ route('settings.sparky.destroy') }}" data-confirm="{{ __('messages.sparky_revoke_confirm') }}" data-confirm-ok="{{ __('messages.sparky_token_revoke') }}">@csrf @method('DELETE')<x-btn variant="danger">{{ __('messages.sparky_token_revoke') }}</x-btn></form>@endif
                             </div>
                         </div>
-                        <a href="{{ route('2fa.setup') }}"
-                           class="shrink-0 text-sm font-medium text-amber-700 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300 transition">
-                            {{ $user->two_factor_enabled ? __('messages.manage') : __('messages.set_up') }}
-                        </a>
-                    </div>
-                </x-card>
-            </div>
+                    </details>
+                </x-rows>
 
-            {{-- Save spans both columns so it reads as one action for the page --}}
-            <div class="lg:col-span-2">
-                <button type="submit"
-                        class="w-full sm:w-auto sm:min-w-[14rem] flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold rounded-xl px-6 py-3 text-sm transition">
-                    <span class="material-icons-round text-lg">save</span> {{ __('messages.save_changes') }}
-                </button>
+                <form method="POST" action="{{ route('logout') }}">@csrf<x-btn variant="outline" size="lg" block class="!text-red-700 dark:!text-red-300">{{ __('messages.logout') }}</x-btn></form>
+                <p class="text-center text-sm text-gray-500 dark:text-slate-400 select-all">Oikolog {{ config('app.version') }}</p>
             </div>
-        </form>
+        </div>
     </div>
 
-    {{-- Targets for the form="" attributes above. A form cannot be nested
-         inside another, and the profile form wraps the whole grid. --}}
-    <form id="sparky-create-form" method="POST" action="{{ route('settings.sparky.store') }}" class="hidden"
-          @if($sparkyToken) onsubmit="return confirm({{ Illuminate\Support\Js::from(__('messages.sparky_token_renew_confirm')) }})" @endif>@csrf</form>
-    <form id="sparky-revoke-form" method="POST" action="{{ route('settings.sparky.destroy') }}" class="hidden"
-          onsubmit="return confirm({{ Illuminate\Support\Js::from(__('messages.sparky_token_revoke') . '?') }})">@csrf @method('DELETE')</form>
-    <form id="mailbox-form" method="POST" action="{{ route('mailbox.update') }}" class="hidden">@csrf</form>
-    <form id="mailbox-test-form" method="POST" action="{{ route('mailbox.test') }}" class="hidden">@csrf</form>
-    <form id="mailbox-scan-form" method="POST" action="{{ route('mailbox.scan') }}" class="hidden">@csrf</form>
-    <form id="mailbox-disconnect-form" method="POST" action="{{ route('mailbox.disconnect') }}" class="hidden"
-          onsubmit="return confirm({{ Illuminate\Support\Js::from(__('messages.mailbox_disconnect') . '?') }})">@csrf</form>
+    <x-sheet name="password" :title="__('messages.change_password')" :show="$passwordError">
+        <form method="POST" action="{{ route('settings.update') }}" class="space-y-3.5">
+            @csrf
+            <input type="hidden" name="name" value="{{ $user->name }}">
+            <input type="hidden" name="email" value="{{ $user->email }}" autocomplete="username">
+            <x-field :label="__('messages.current_password')"><x-input type="password" name="current_password" required autocomplete="current-password" :aria-label="__('messages.current_password')" /></x-field>
+            <x-field :label="__('messages.new_password')"><x-input type="password" name="password" required minlength="8" autocomplete="new-password" :aria-label="__('messages.new_password')" /></x-field>
+            <x-field :label="__('messages.confirm_password')"><x-input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password" :aria-label="__('messages.confirm_password')" /></x-field>
+            @if($passwordError) @foreach(['current_password', 'password'] as $f) @error($f)<p class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror @endforeach @endif
+            <p class="{{ $note }}">{{ __('messages.password_signs_out') }}</p>
+            <x-save-bar />
+        </form>
+    </x-sheet>
+
+    @if(($mailboxReady ?? true) && ! $mailbox?->exists)
+        @foreach(\Illuminate\Support\Arr::except($mailProviders, 'microsoft') as $key => $provider)
+            <x-sheet name="mail-{{ $key }}" :title="$provider" :show="$mailError && old('provider', 'gmail') === $key">
+                <form method="POST" action="{{ route('mailbox.update') }}" class="space-y-3.5">
+                    @csrf
+                    <input type="hidden" name="provider" value="{{ $key }}">
+                    @if($key === 'exchange')
+                        <p class="{{ $note }}">{{ __('messages.mailbox_exchange_hint') }}</p>
+                        <x-field :label="__('messages.mailbox_server')"><x-input name="host" required maxlength="190" autocomplete="off" autocapitalize="none" placeholder="mail.example.com" value="{{ old('host') }}" :aria-label="__('messages.mailbox_server')" /></x-field>
+                        <x-field :label="__('messages.mailbox_exchange_user')"><x-input name="username" required maxlength="190" autocomplete="off" autocapitalize="none" value="{{ old('username') }}" :aria-label="__('messages.mailbox_exchange_user')" /></x-field>
+                    @else
+                        <x-field :label="__('messages.email')"><x-input type="email" name="username" required maxlength="190" autocomplete="off" :placeholder="'you@' . $key . '.com'" value="{{ old('username') }}" :aria-label="__('messages.email')" /></x-field>
+                    @endif
+                    {{-- Never rendered back to the browser. --}}
+                    <x-field :label="__($key === 'exchange' ? 'messages.password' : 'messages.app_password')" :hint="$key === 'exchange' ? null : __('messages.mailbox_' . $key . '_app_password_hint')"><x-input type="password" name="password" required maxlength="190" autocomplete="new-password" :aria-label="__('messages.password')" /></x-field>
+                    @if($mailError) @foreach(['host', 'username', 'password'] as $f) @error($f)<p class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror @endforeach @endif
+                    <x-save-bar>{{ __('messages.mailbox_connect') }}</x-save-bar>
+                </form>
+            </x-sheet>
+        @endforeach
+        @unless($microsoftReady)
+            {{-- The sign-in needs an app registered with Microsoft, once per server. --}}
+            <x-sheet name="mail-microsoft" :title="$mailProviders['microsoft']">
+                <p class="text-[0.9375rem] text-gray-900 dark:text-white">{{ __('messages.mailbox_microsoft_setup') }}</p>
+                @if($user->isAdmin())
+                    <p class="{{ $note }} mt-3">{{ __('messages.mailbox_microsoft_setup_admin') }}</p>
+                    <code class="block mt-2 rounded-[20px] bg-gray-100 dark:bg-slate-700 text-gray-900 dark:text-white p-4 font-mono text-sm break-all select-all">MICROSOFT_CLIENT_ID=<br>MICROSOFT_CLIENT_SECRET=</code>
+                    <p class="{{ $note }} mt-3">{{ __('messages.mailbox_microsoft_redirect') }}</p>
+                    <code class="block mt-2 rounded-[20px] bg-gray-100 dark:bg-slate-700 text-gray-900 dark:text-white p-4 font-mono text-sm break-all select-all">{{ route('mailbox.microsoft.callback') }}</code>
+                    <a href="https://github.com/kmelitzanis/oikolog#invoice-mail-with-outlook" target="_blank" rel="noopener" class="inline-flex items-center min-h-11 mt-2 text-[0.9375rem] font-medium text-gray-900 dark:text-white underline underline-offset-4">{{ __('messages.mailbox_microsoft_guide') }}</a>
+                @endif
+            </x-sheet>
+        @endunless
+    @endif
+    @if($mailbox?->exists)
+        <form id="mailbox-test-form" method="POST" action="{{ route('mailbox.test') }}" class="hidden">@csrf</form>
+        <form id="mailbox-scan-form" method="POST" action="{{ route('mailbox.scan') }}" class="hidden">@csrf</form>
+        <form id="mailbox-disconnect-form" method="POST" action="{{ route('mailbox.disconnect') }}" class="hidden" data-confirm="{{ __('messages.mailbox_disconnect_confirm') }}" data-confirm-ok="{{ __('messages.mailbox_disconnect') }}">@csrf</form>
+    @endif
 @endsection
